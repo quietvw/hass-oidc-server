@@ -239,3 +239,35 @@ async def test_oidc_consent_requires_a_verified_email_before_redirect():
 
     assert response.status == 403
     assert "request" in hass.data[DOMAIN]["pending_auth_requests"]
+
+
+async def test_verified_email_allows_oidc_consent():
+    hass, user, _, _ = _hass()
+    hass.data[DOMAIN].update(
+        emails={user.id: {"email": "person@example.com", "verified": True}},
+        authorization_codes={},
+        clients={"client": {"client_name": "App"}},
+        pending_auth_requests={
+            "request": {
+                "client_id": "client",
+                "redirect_uri": "https://app.example.com/callback",
+                "scope": "openid email",
+                "state": "state",
+                "code_challenge": "challenge",
+                "code_challenge_method": "S256",
+                "expires_at": time.time() + 60,
+            }
+        },
+    )
+    request = _request(hass, user, {"request_id": "request", "approve": True})
+    request.query = {"request_id": "request"}
+
+    response = await OIDCContinueView().get(request)
+
+    assert response.status == 200
+    assert json.loads(response.body)["client_name"] == "App"
+
+    response = await OIDCContinueView().post(request)
+
+    assert response.status == 200
+    assert json.loads(response.body)["redirect_url"].startswith("https://app.example.com/callback?")
