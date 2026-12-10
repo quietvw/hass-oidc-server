@@ -143,6 +143,50 @@ def test_client_form_offers_logout_uris_and_public_authentication():
 
 
 @needs_node
+def test_client_edit_form_shows_the_current_token_authentication_method():
+    rendered = _run_panel("""
+      const panel = new OidcLoginPanel();
+      let html = '';
+      panel._renderCard = (value) => { html = value; };
+      panel.querySelector = () => ({ addEventListener() {} });
+      panel._renderClientForm({
+        client_id: 'grafana',
+        client_name: 'Grafana',
+        redirect_uris: ['https://grafana.example.com/callback'],
+        token_endpoint_auth_method: 'client_secret_post',
+      });
+      return html;
+    """)
+
+    assert 'id="oidc-auth-method"' in rendered
+    assert 'value="client_secret_post" selected' in rendered
+
+
+@needs_node
+def test_client_edit_sends_the_selected_token_authentication_method():
+    result = _run_panel("""
+      const panel = new OidcLoginPanel();
+      const client = { client_id: 'grafana', client_name: 'Grafana' };
+      const fields = {
+        '#oidc-uris': { value: 'https://grafana.example.com/new-callback' },
+        '#oidc-logout-uris': { value: '' },
+        '#oidc-auth-method': { value: 'none' },
+        '#oidc-consent': { checked: false },
+      };
+      let request;
+      panel.querySelector = (selector) => fields[selector] || null;
+      panel._startRequest = () => true;
+      panel._fetchJson = async (url, options) => { request = { url, options }; return {}; };
+      panel._showClients = async () => {};
+      await panel._saveClient(client);
+      return { url: request.url, body: JSON.parse(request.options.body) };
+    """)
+
+    assert result["url"] == "/api/oidc_provider/clients?client_id=grafana"
+    assert result["body"]["token_endpoint_auth_method"] == "none"
+
+
+@needs_node
 def test_public_client_credentials_screen_does_not_show_a_secret_field():
     rendered = _run_panel("""
       const panel = new OidcLoginPanel();

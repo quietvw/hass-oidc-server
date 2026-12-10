@@ -283,6 +283,46 @@ async def test_update_changes_redirect_uris_and_consent():
     hass.data[DOMAIN]["store"].async_save.assert_awaited_once()
 
 
+async def test_update_changes_token_authentication_and_rotates_public_client_secret():
+    hass = _hass(
+        {
+            "abc": _stored_client(
+                token_endpoint_auth_method="client_secret_basic",
+                client_secret_hash="old-hash",
+            )
+        }
+    )
+
+    public = await OIDCClientsView().patch(
+        _request(
+            hass,
+            {
+                "redirect_uris": ["https://new.example.com/cb"],
+                "token_endpoint_auth_method": "none",
+            },
+            client_id="abc",
+        )
+    )
+    assert _json(public)["token_endpoint_auth_method"] == "none"
+    assert "client_secret_hash" not in hass.data[DOMAIN]["clients"]["abc"]
+
+    confidential = await OIDCClientsView().patch(
+        _request(
+            hass,
+            {
+                "redirect_uris": ["https://new.example.com/cb"],
+                "token_endpoint_auth_method": "client_secret_post",
+            },
+            client_id="abc",
+        )
+    )
+    response = _json(confidential)
+    stored = hass.data[DOMAIN]["clients"]["abc"]
+    assert response["token_endpoint_auth_method"] == "client_secret_post"
+    assert verify_client_secret(response["client_secret"], stored["client_secret_hash"])
+    assert "client_secret" not in stored
+
+
 async def test_update_keeps_the_consent_setting_when_it_is_left_out():
     hass = _hass({"abc": _stored_client(consent_required=True)})
     request = _request(hass, {"redirect_uris": ["https://new.example.com/cb"]}, client_id="abc")
@@ -305,6 +345,15 @@ async def test_update_keeps_the_consent_setting_when_it_is_left_out():
         (
             "abc",
             {"redirect_uris": ["https://new.example.com/cb"], "consent_required": 1},
+            400,
+            "invalid_request",
+        ),
+        (
+            "abc",
+            {
+                "redirect_uris": ["https://new.example.com/cb"],
+                "token_endpoint_auth_method": "private_key_jwt",
+            },
             400,
             "invalid_request",
         ),

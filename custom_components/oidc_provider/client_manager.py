@@ -268,6 +268,7 @@ async def update_client(
     redirect_uris: list[str],
     consent_required: bool | None = None,
     post_logout_redirect_uris: list[str] | None = None,
+    token_endpoint_auth_method: str | None = None,
 ) -> dict[str, Any]:
     """Replace a stored client's redirect URIs and any supplied optional settings.
 
@@ -279,17 +280,40 @@ async def update_client(
 
     Raises:
         KeyError: If no client with this ID is stored
-        ValueError: If a redirect URI is invalid
+        ValueError: If a redirect URI or token endpoint auth method is invalid
     """
     clients = hass.data[DOMAIN]["clients"]
     client = clients[client_id]
     validate_redirect_uris(redirect_uris)
     if post_logout_redirect_uris is not None:
         validate_redirect_uris(post_logout_redirect_uris)
+    if token_endpoint_auth_method is not None and token_endpoint_auth_method not in (
+        "client_secret_basic",
+        "client_secret_post",
+        "none",
+    ):
+        raise ValueError("token_endpoint_auth_method is not supported")
+
+    client_secret = None
+    current_auth_method = client.get("token_endpoint_auth_method", "client_secret_basic")
+    if token_endpoint_auth_method == "none":
+        client.pop("client_secret_hash", None)
+    elif (
+        token_endpoint_auth_method in ("client_secret_basic", "client_secret_post")
+        and current_auth_method == "none"
+    ):
+        client_secret = secrets.token_urlsafe(48)
+        client["client_secret_hash"] = hash_client_secret(client_secret)
+    if token_endpoint_auth_method is not None:
+        client["token_endpoint_auth_method"] = token_endpoint_auth_method
+
     client["redirect_uris"] = redirect_uris
     if post_logout_redirect_uris is not None:
         client["post_logout_redirect_uris"] = post_logout_redirect_uris
     if consent_required is not None:
         client["consent_required"] = bool(consent_required)
     await hass.data[DOMAIN]["store"].async_save({"clients": clients})
-    return client
+    updated = dict(client)
+    if client_secret is not None:
+        updated["client_secret"] = client_secret
+    return updated
