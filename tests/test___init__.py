@@ -873,10 +873,8 @@ class TestKeyPersistence:
         mock_token_store.async_load = AsyncMock(return_value=None)
         mock_token_store.async_save = AsyncMock()
 
-        with patch(
-            "custom_components.oidc_provider.Store",
-            side_effect=[mock_store, mock_token_store],
-        ):
+        with patch("custom_components.oidc_provider.Store") as mock_store_class:
+            _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
             with patch("custom_components.oidc_provider.http.Store", return_value=mock_store):
                 result = await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -920,10 +918,8 @@ class TestKeyPersistence:
 
         mock_config_entry.options = {}
 
-        with patch(
-            "custom_components.oidc_provider.Store",
-            side_effect=[mock_store, mock_token_store],
-        ):
+        with patch("custom_components.oidc_provider.Store") as mock_store_class:
+            _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
             with patch("custom_components.oidc_provider.http.Store", return_value=mock_store):
                 result = await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -1139,10 +1135,11 @@ def test_markdown_text_cannot_add_links_or_formatting():
 async def service_handlers(mock_hass, mock_config_entry, mock_store, mock_token_store):
     """Set the entry up on a mock hass and return its service handlers by name."""
     with (
-        patch("custom_components.oidc_provider.Store", side_effect=[mock_store, mock_token_store]),
+        patch("custom_components.oidc_provider.Store") as mock_store_class,
         patch("custom_components.oidc_provider.setup_http_endpoints"),
         patch("custom_components.oidc_provider.async_register_built_in_panel"),
     ):
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         await async_setup_entry(mock_hass, mock_config_entry)
     return {
         call_args[0][1]: call_args[0][2]
