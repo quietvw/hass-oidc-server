@@ -2179,6 +2179,10 @@ class OidcLoginPanel extends HTMLElement {
         ? `
             <dt>Redirect URIs</dt>
             ${client.redirect_uris.map((uri) => `<dd><bdi>${escapeHtml(uri)}</bdi></dd>`).join('') || '<dd>None</dd>'}
+            <dt>Post-logout redirect URIs</dt>
+            ${(client.post_logout_redirect_uris || []).map((uri) => `<dd><bdi>${escapeHtml(uri)}</bdi></dd>`).join('') || '<dd>None</dd>'}
+            <dt>Token endpoint authentication</dt>
+            <dd>${escapeHtml(client.token_endpoint_auth_method || 'client_secret_basic')}</dd>
             <dt>Consent screen</dt>
             <dd>${client.consent_required ? 'Shown on every sign-in' : 'Skipped'}</dd>
           `
@@ -2230,6 +2234,8 @@ class OidcLoginPanel extends HTMLElement {
     const current = values || {
       client_name: client?.client_name || '',
       redirect_uris: (client?.redirect_uris || []).join('\n'),
+      post_logout_redirect_uris: (client?.post_logout_redirect_uris || []).join('\n'),
+      token_endpoint_auth_method: client?.token_endpoint_auth_method || 'client_secret_basic',
       consent_required: client?.consent_required || false,
     };
     const name = client
@@ -2249,8 +2255,23 @@ class OidcLoginPanel extends HTMLElement {
         <label class="oidc-field">
           <span>Redirect URIs</span>
           <textarea id="oidc-uris" spellcheck="false" autocomplete="off">${escapeHtml(current.redirect_uris)}</textarea>
-          <small>One per line. HTTPS is required, except for localhost.</small>
+          <small>One per line. HTTPS is required, except for localhost and reverse-domain mobile schemes.</small>
         </label>
+        <label class="oidc-field">
+          <span>Post-logout redirect URIs</span>
+          <textarea id="oidc-logout-uris" spellcheck="false" autocomplete="off">${escapeHtml(current.post_logout_redirect_uris)}</textarea>
+          <small>One per line. Only these addresses can receive users after sign-out.</small>
+        </label>
+        ${client ? '' : `
+          <label class="oidc-field">
+            <span>Token endpoint authentication</span>
+            <select id="oidc-auth-method">
+              <option value="client_secret_basic" ${current.token_endpoint_auth_method === 'client_secret_basic' ? 'selected' : ''}>Client secret (HTTP Basic)</option>
+              <option value="client_secret_post" ${current.token_endpoint_auth_method === 'client_secret_post' ? 'selected' : ''}>Client secret (POST body)</option>
+              <option value="none" ${current.token_endpoint_auth_method === 'none' ? 'selected' : ''}>Public client (no secret, PKCE required)</option>
+            </select>
+          </label>
+        `}
         <label class="oidc-check">
           <input type="checkbox" id="oidc-consent" ${current.consent_required ? 'checked' : ''}>
           <span>Require consent: ask the user to approve each sign-in on a consent screen.</span>
@@ -2274,12 +2295,18 @@ class OidcLoginPanel extends HTMLElement {
     const values = {
       client_name: this.querySelector('#oidc-name')?.value || '',
       redirect_uris: this.querySelector('#oidc-uris').value,
+      post_logout_redirect_uris: this.querySelector('#oidc-logout-uris').value,
+      token_endpoint_auth_method: this.querySelector('#oidc-auth-method')?.value || 'client_secret_basic',
       consent_required: this.querySelector('#oidc-consent').checked,
     };
     const body = {
       redirect_uris: values.redirect_uris.split('\n').map((uri) => uri.trim()).filter(Boolean),
+      post_logout_redirect_uris: values.post_logout_redirect_uris.split('\n').map((uri) => uri.trim()).filter(Boolean),
       consent_required: values.consent_required,
     };
+    if (!client) {
+      body.token_endpoint_auth_method = values.token_endpoint_auth_method;
+    }
     if (!this._startRequest()) {
       return;
     }
@@ -2323,12 +2350,14 @@ class OidcLoginPanel extends HTMLElement {
         <h1 tabindex="-1">Client registered</h1>
         <p>Configure <b><bdi>${escapeHtml(registered.client_name)}</bdi></b> with these credentials.</p>
         ${field('oidc-client-id', 'Client ID', registered.client_id)}
-        ${field('oidc-client-secret', 'Client secret', registered.client_secret)}
+        ${registered.client_secret ? field('oidc-client-secret', 'Client secret', registered.client_secret) : ''}
         <div class="action">
           <ha-button id="oidc-done">Done</ha-button>
         </div>
       `,
-      '<ha-alert alert-type="warning">Copy the client secret now. Only a hash of it is stored, so it cannot be shown again.</ha-alert>',
+      registered.client_secret
+        ? '<ha-alert alert-type="warning">Copy the client secret now. Only a hash of it is stored, so it cannot be shown again.</ha-alert>'
+        : '<p>This public client has no secret and must use PKCE.</p>',
       true
     );
 

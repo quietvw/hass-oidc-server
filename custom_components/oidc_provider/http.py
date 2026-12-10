@@ -10,7 +10,7 @@ import secrets
 import time
 import uuid
 from typing import Any
-from urllib.parse import urlencode, urlparse, urlsplit
+from urllib.parse import urlencode, urlparse, urlsplit, urlunsplit
 
 import jwt
 from aiohttp import web
@@ -225,13 +225,21 @@ def _client_metadata_documents_enabled(hass: HomeAssistant) -> bool:
 def _client_authentication_metadata(hass: HomeAssistant) -> dict[str, Any]:
     """Return the discovery entries that describe how clients authenticate.
 
-    Public clients (token_endpoint_auth_method none) come from dynamic
-    registration and from metadata documents, so none is listed only while one
-    of them is on. Claude uses a metadata document only when the server lists
-    both none and client_id_metadata_document_supported.
+    Public clients (token_endpoint_auth_method none) can be registered by an
+    administrator, through dynamic registration or through metadata documents.
+    The none method is listed only while at least one of those paths is enabled
+    or a public client is stored. Claude uses a metadata document only when the
+    server lists both none and client_id_metadata_document_supported.
     """
     methods = ["client_secret_post", "client_secret_basic"]
-    if _dynamic_registration_enabled(hass) or _client_metadata_documents_enabled(hass):
+    stored_public_client = any(
+        _is_public_client(client) for client in hass.data[DOMAIN].get("clients", {}).values()
+    )
+    if (
+        _dynamic_registration_enabled(hass)
+        or _client_metadata_documents_enabled(hass)
+        or stored_public_client
+    ):
         methods.append("none")
     metadata: dict[str, Any] = {"token_endpoint_auth_methods_supported": methods}
     if _client_metadata_documents_enabled(hass):
@@ -595,6 +603,10 @@ def _managed_client(client_id: str, client: dict[str, Any], active_sessions: int
         "client_host": None,
         "registration": CLIENT_KIND_DYNAMIC if dynamic else CLIENT_KIND_REGISTERED,
         "redirect_uris": client.get("redirect_uris", []),
+        "post_logout_redirect_uris": client.get("post_logout_redirect_uris", []),
+        "token_endpoint_auth_method": client.get(
+            "token_endpoint_auth_method", "client_secret_basic"
+        ),
         "consent_required": bool(client.get("consent_required", True)),
         "created_at": client.get("created_at"),
         "active_sessions": active_sessions,
@@ -803,6 +815,7 @@ async def setup_http_endpoints(hass: HomeAssistant) -> None:
     hass.http.register_view(OAuth2AuthorizationServerMetadataView())
     hass.http.register_view(OAuth2AuthorizationServerMetadataAlternateView())
     hass.http.register_view(OIDCAuthorizationView())
+    hass.http.register_view(OIDCLogoutView())
     hass.http.register_view(OIDCContinueView())
     hass.http.register_view(OIDCTokenView())
     hass.http.register_view(OIDCUserInfoView())
@@ -1077,6 +1090,7 @@ class OIDCDiscoveryView(HomeAssistantView):
         discovery = {
             "issuer": f"{base_url}/oidc",
             "authorization_endpoint": f"{base_url}/oidc/authorize",
+            "end_session_endpoint": f"{base_url}/oidc/logout",
             "token_endpoint": f"{base_url}/oidc/token",
             "userinfo_endpoint": f"{base_url}/oidc/userinfo",
             "jwks_uri": f"{base_url}/oidc/jwks",
@@ -1125,6 +1139,7 @@ class OAuth2AuthorizationServerMetadataView(HomeAssistantView):
         metadata = {
             "issuer": f"{base_url}/oidc",
             "authorization_endpoint": f"{base_url}/oidc/authorize",
+            "end_session_endpoint": f"{base_url}/oidc/logout",
             "token_endpoint": f"{base_url}/oidc/token",
             "jwks_uri": f"{base_url}/oidc/jwks",
             "response_types_supported": ["code"],
@@ -1161,6 +1176,7 @@ class OAuth2AuthorizationServerMetadataAlternateView(HomeAssistantView):
         metadata = {
             "issuer": f"{base_url}/oidc",
             "authorization_endpoint": f"{base_url}/oidc/authorize",
+            "end_session_endpoint": f"{base_url}/oidc/logout",
             "token_endpoint": f"{base_url}/oidc/token",
             "jwks_uri": f"{base_url}/oidc/jwks",
             "response_types_supported": ["code"],
@@ -1175,6 +1191,121 @@ class OAuth2AuthorizationServerMetadataAlternateView(HomeAssistantView):
             metadata["registration_endpoint"] = f"{base_url}/oidc/register"
 
         return web.json_response(metadata)
+
+
+class OIDCLogoutView(HomeAssistantView):
+    """RP-Initiated Logout endpoint."""
+
+    url = "/oidc/logout"
+    name = "api:oidc:logout"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        """Handle RP-Initiated Logout parameters in a GET request."""
+        return await self._logout(request, request.query)
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Handle RP-Initiated Logout parameters in a form-encoded POST."""
+        try:
+            data = await request.post()
+        except (ValueError, RuntimeError, web.HTTPException):
+            return web.Response(
+                text="Invalid logout request", status=400, headers={"Cache-Control": "no-store"}
+            )
+        return await self._logout(request, data)
+
+    async def _logout(self, request: web.Request, data: Any) -> web.Response:
+        """End the client session and return to a registered post-logout URI."""
+        hass = request.app["hass"]
+        client_id = data.get("client_id")
+        id_token_hint = data.get("id_token_hint")
+        claims = None
+
+        if id_token_hint:
+            try:
+                token_header = jwt.get_unverified_header(id_token_hint)
+                if token_header.get("typ") not in (None, "JWT"):
+                    raise jwt.InvalidTokenError("Not an ID Token")
+                kid = token_header.get("kid")
+                key = (
+                    hass.data[DOMAIN].get("jwt_verification_keys", {}).get(kid)
+                    if kid
+                    else hass.data[DOMAIN]["jwt_public_key"]
+                )
+                if key is None:
+                    raise jwt.InvalidTokenError("Unknown signing key")
+                claims = jwt.decode(
+                    id_token_hint,
+                    key,
+                    algorithms=["RS256"],
+                    options={"verify_exp": False, "verify_aud": False, "verify_iss": False},
+                )
+            except (jwt.InvalidTokenError, KeyError):
+                return web.Response(
+                    text="Invalid id_token_hint", status=400, headers={"Cache-Control": "no-store"}
+                )
+
+            audience = claims.get("aud")
+            audiences = [audience] if isinstance(audience, str) else audience
+            if (
+                not isinstance(audiences, list)
+                or not audiences
+                or not all(isinstance(aud, str) for aud in audiences)
+                or not isinstance(claims.get("sub"), str)
+                or claims.get("iss") != _issuer_for(request)
+                or claims.get("token_use") != TOKEN_USE_ID
+                or (client_id is not None and client_id not in audiences)
+            ):
+                return web.Response(
+                    text="Invalid id_token_hint", status=400, headers={"Cache-Control": "no-store"}
+                )
+            if client_id is None and len(audiences) == 1:
+                client_id = audiences[0]
+
+        client = hass.data[DOMAIN].get("clients", {}).get(client_id)
+        post_logout_redirect_uri = data.get("post_logout_redirect_uri")
+        if post_logout_redirect_uri:
+            if client is None or post_logout_redirect_uri not in client.get(
+                "post_logout_redirect_uris", []
+            ):
+                return web.Response(
+                    text="Invalid post_logout_redirect_uri",
+                    status=400,
+                    headers={"Cache-Control": "no-store"},
+                )
+            params = {}
+            if "state" in data:
+                params["state"] = data["state"]
+            parts = urlsplit(post_logout_redirect_uri)
+            query = parts.query
+            if params:
+                encoded_params = urlencode(params)
+                query = f"{query}&{encoded_params}" if query else encoded_params
+            location = urlunsplit(parts._replace(query=query))
+
+        # Revoke only the hinted user's sessions for this client. An ID Token
+        # is signed by this provider and binds the request to both. Validate
+        # the redirect first so a malformed request cannot end a session.
+        if claims is not None and client_id in audiences:
+            keys = {
+                _session_key(token, data)
+                for token, data in hass.data[DOMAIN].get("refresh_tokens", {}).items()
+                if data.get("client_id") == client_id and data.get("user_id") == claims["sub"]
+            }
+            revoked = False
+            for key in keys:
+                revoked = _revoke_session(hass, key) or revoked
+            if revoked:
+                await _save_refresh_tokens(hass)
+
+        if post_logout_redirect_uri:
+            return web.Response(
+                status=302,
+                headers={"Location": location, "Cache-Control": "no-store"},
+            )
+        return web.Response(
+            text="Sign-out request complete.", headers={"Cache-Control": "no-store"}
+        )
 
 
 class OIDCAuthorizationView(HomeAssistantView):
@@ -1475,6 +1606,17 @@ def _authenticate_client(
     if client is None:
         _record_failed_attempt(hass, rate_limit_key, current_time)
         return web.json_response({"error": "invalid_client"}, status=401)
+
+    auth_method = client.get("token_endpoint_auth_method")
+    if auth_method in ("client_secret_basic", "client_secret_post", "none"):
+        is_basic = auth_header.startswith("Basic ")
+        if (
+            (auth_method == "client_secret_basic" and not is_basic)
+            or (auth_method == "client_secret_post" and bool(auth_header))
+            or (auth_method == "none" and (bool(auth_header) or bool(client_secret)))
+        ):
+            _record_failed_attempt(hass, rate_limit_key, current_time)
+            return web.json_response({"error": "invalid_client"}, status=401)
 
     # Verify client secret using constant-time comparison
     # Support both old (plain) and new (hashed) client secrets for backward compatibility
@@ -2381,6 +2523,15 @@ class OIDCRegisterView(HomeAssistantView):
             )
         grant_types = data.get("grant_types", ["authorization_code", "refresh_token"])
         response_types = data.get("response_types", ["code"])
+        post_logout_redirect_uris = data.get("post_logout_redirect_uris", [])
+        if not isinstance(post_logout_redirect_uris, list):
+            return web.json_response(
+                {
+                    "error": "invalid_client_metadata",
+                    "error_description": "post_logout_redirect_uris must be an array",
+                },
+                status=400,
+            )
         # A client asking for none registers as a public client without a
         # secret. Any other method this server does not support is replaced by
         # client_secret_basic, and the response says so (RFC 7591 §3.2.1).
@@ -2412,6 +2563,7 @@ class OIDCRegisterView(HomeAssistantView):
 
         try:
             validate_redirect_uris(redirect_uris)
+            validate_redirect_uris(post_logout_redirect_uris)
         except ValueError as e:
             return web.json_response(
                 {"error": "invalid_redirect_uri", "error_description": str(e)},
@@ -2431,6 +2583,7 @@ class OIDCRegisterView(HomeAssistantView):
             hass,
             client_name=client_name,
             redirect_uris=redirect_uris,
+            post_logout_redirect_uris=post_logout_redirect_uris,
             grant_types=grant_types,
             response_types=response_types,
             token_endpoint_auth_method=token_endpoint_auth_method,
@@ -2981,6 +3134,18 @@ def _redirect_uris_from(body: dict[str, Any]) -> list[str]:
     return redirect_uris
 
 
+def _optional_redirect_uris_from(body: dict[str, Any], key: str) -> list[str] | None:
+    """Return optional redirect URIs, allowing an empty list to clear them."""
+    if key not in body:
+        return None
+    redirect_uris = body[key]
+    if not isinstance(redirect_uris, list) or not all(
+        isinstance(uri, str) for uri in redirect_uris
+    ):
+        raise ValueError(f"{key} must be a list of strings")
+    return [uri.strip() for uri in redirect_uris if uri.strip()]
+
+
 def _optional_bool(body: dict[str, Any], key: str) -> bool | None:
     """Return a boolean field of a request body, or None when it is absent.
 
@@ -3049,7 +3214,19 @@ class OIDCClientsView(HomeAssistantView):
             body = await self._body(request)
             client_name = validate_client_name(body.get("client_name"))
             redirect_uris = _redirect_uris_from(body)
+            post_logout_redirect_uris = _optional_redirect_uris_from(
+                body, "post_logout_redirect_uris"
+            ) or []
             consent_required = _optional_bool(body, "consent_required") or False
+            token_endpoint_auth_method = body.get(
+                "token_endpoint_auth_method", "client_secret_basic"
+            )
+            if token_endpoint_auth_method not in (
+                "client_secret_basic",
+                "client_secret_post",
+                "none",
+            ):
+                raise ValueError("token_endpoint_auth_method is not supported")
             if client_name_in_use(hass, client_name):
                 return _client_error(
                     "name_in_use", f"A client named '{client_name}' already exists", 409
@@ -3058,6 +3235,8 @@ class OIDCClientsView(HomeAssistantView):
                 hass,
                 client_name=client_name,
                 redirect_uris=redirect_uris,
+                post_logout_redirect_uris=post_logout_redirect_uris,
+                token_endpoint_auth_method=token_endpoint_auth_method,
                 consent_required=consent_required,
             )
         except ValueError as e:
@@ -3066,16 +3245,17 @@ class OIDCClientsView(HomeAssistantView):
         _LOGGER.info(
             "Administrator %s registered client %s", request["hass_user"].id, client["client_id"]
         )
-        return _client_response(
-            {
-                "client_id": client["client_id"],
-                "client_secret": client["client_secret"],
-                "client_name": client["client_name"],
-                "redirect_uris": client["redirect_uris"],
-                "consent_required": client["consent_required"],
-            },
-            201,
-        )
+        response_body = {
+            "client_id": client["client_id"],
+            "client_name": client["client_name"],
+            "redirect_uris": client["redirect_uris"],
+            "post_logout_redirect_uris": client["post_logout_redirect_uris"],
+            "token_endpoint_auth_method": client["token_endpoint_auth_method"],
+            "consent_required": client["consent_required"],
+        }
+        if "client_secret" in client:
+            response_body["client_secret"] = client["client_secret"]
+        return _client_response(response_body, 201)
 
     async def patch(self, request: web.Request) -> web.Response:
         """Change a stored client's redirect URIs and consent setting."""
@@ -3090,6 +3270,7 @@ class OIDCClientsView(HomeAssistantView):
                 client_id,
                 _redirect_uris_from(body),
                 _optional_bool(body, "consent_required"),
+                _optional_redirect_uris_from(body, "post_logout_redirect_uris"),
             )
         except KeyError:
             return _client_error("not_found", "No such client is registered", 404)

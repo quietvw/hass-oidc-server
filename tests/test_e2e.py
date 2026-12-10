@@ -120,6 +120,11 @@ def _pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+def _basic_auth(client_id: str, client_secret: str) -> str:
+    credentials = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode("ascii")
+    return f"Basic {credentials}"
+
+
 async def _register_client(client: ClientSessionGenerator) -> dict:
     """Register a client via Dynamic Client Registration and return its metadata."""
     resp = await client.post(
@@ -219,6 +224,9 @@ async def _exchange_code(
     redirect_uri: str = REDIRECT_URI,
 ) -> tuple[int, dict]:
     """Exchange an authorization code at /oidc/token. Returns (status, json body)."""
+    headers = dict(FORWARDED)
+    if client_secret:
+        headers["Authorization"] = _basic_auth(client_id, client_secret)
     resp = await client.post(
         "/oidc/token",
         data={
@@ -226,10 +234,9 @@ async def _exchange_code(
             "code": code,
             "redirect_uri": redirect_uri,
             "client_id": client_id,
-            "client_secret": client_secret,
             "code_verifier": code_verifier,
         },
-        headers=FORWARDED,
+        headers=headers,
     )
     return resp.status, await resp.json()
 
@@ -695,9 +702,13 @@ async def _refresh(
             "grant_type": "refresh_token",
             "refresh_token": refresh_token,
             "client_id": registration["client_id"],
-            "client_secret": registration["client_secret"],
         },
-        headers=FORWARDED,
+        headers={
+            **FORWARDED,
+            "Authorization": _basic_auth(
+                registration["client_id"], registration["client_secret"]
+            ),
+        },
     )
     return resp.status, await resp.json()
 
@@ -1279,9 +1290,13 @@ async def test_client_revokes_its_session(
             "token": tokens["refresh_token"],
             "token_type_hint": "refresh_token",
             "client_id": registration["client_id"],
-            "client_secret": registration["client_secret"],
         },
-        headers=FORWARDED,
+        headers={
+            **FORWARDED,
+            "Authorization": _basic_auth(
+                registration["client_id"], registration["client_secret"]
+            ),
+        },
     )
     assert resp.status == 200
 
@@ -2339,11 +2354,15 @@ async def test_described_resource_named_only_when_redeeming_the_code_is_refused(
             "code": code,
             "redirect_uri": REDIRECT_URI,
             "client_id": registration["client_id"],
-            "client_secret": registration["client_secret"],
             "code_verifier": verifier,
             "resource": STAND_IN_RESOURCE,
         },
-        headers=FORWARDED,
+        headers={
+            **FORWARDED,
+            "Authorization": _basic_auth(
+                registration["client_id"], registration["client_secret"]
+            ),
+        },
     )
 
     assert resp.status == 400

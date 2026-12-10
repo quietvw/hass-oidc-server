@@ -111,6 +111,8 @@ async def test_list_names_how_each_client_identifies_itself():
         "client_host": None,
         "registration": "registered",
         "redirect_uris": ["https://grafana.example.com/login"],
+        "post_logout_redirect_uris": [],
+        "token_endpoint_auth_method": "client_secret_basic",
         "consent_required": False,
         "created_at": 1700000000.0,
         "active_sessions": 2,
@@ -125,8 +127,9 @@ async def test_list_names_how_each_client_identifies_itself():
         "registration": "metadata_document",
         "active_sessions": 1,
     }
-    # Nothing that could authenticate as the client leaves the server
-    assert "secret" not in response.body.decode()
+    # No secret or hash that could authenticate as the client leaves the server
+    assert "client_secret" not in clients[0]
+    assert "client_secret_hash" not in clients[0]
 
 
 async def test_register_returns_the_secret_once():
@@ -136,6 +139,7 @@ async def test_register_returns_the_secret_once():
         {
             "client_name": " Grafana ",
             "redirect_uris": [" https://grafana.example.com/login ", ""],
+            "post_logout_redirect_uris": [" https://grafana.example.com/signed-out ", ""],
             "consent_required": True,
         },
     )
@@ -152,11 +156,14 @@ async def test_register_returns_the_secret_once():
         "client_secret": registered["client_secret"],
         "client_name": "Grafana",
         "redirect_uris": ["https://grafana.example.com/login"],
+        "post_logout_redirect_uris": ["https://grafana.example.com/signed-out"],
+        "token_endpoint_auth_method": "client_secret_basic",
         "consent_required": True,
     }
     assert verify_client_secret(registered["client_secret"], stored["client_secret_hash"])
     assert "registration" not in stored
     assert stored["consent_required"] is True
+    assert stored["post_logout_redirect_uris"] == ["https://grafana.example.com/signed-out"]
     hass.data[DOMAIN]["store"].async_save.assert_awaited_once()
     assert managed_clients(hass)[0]["registration"] == "registered"
 
@@ -177,6 +184,28 @@ async def test_register_skips_consent_unless_asked():
     response = await OIDCClientsView().post(request)
 
     assert _json(response)["consent_required"] is False
+
+
+async def test_registers_public_client_without_a_secret():
+    hass = _hass()
+
+    response = await OIDCClientsView().post(
+        _request(
+            hass,
+            {
+                "client_name": "Mobile",
+                "redirect_uris": ["com.example.app:/callback"],
+                "token_endpoint_auth_method": "none",
+            },
+        )
+    )
+
+    assert response.status == 201
+    assert _json(response)["token_endpoint_auth_method"] == "none"
+    assert "client_secret" not in _json(response)
+    [(client_id, client)] = hass.data[DOMAIN]["clients"].items()
+    assert client["token_endpoint_auth_method"] == "none"
+    assert "client_secret_hash" not in client
 
 
 @pytest.mark.parametrize(
@@ -229,7 +258,11 @@ async def test_update_changes_redirect_uris_and_consent():
     hass = _hass({"abc": _stored_client()}, {"fam1.a": _refresh_token("abc", "fam1")})
     request = _request(
         hass,
-        {"redirect_uris": ["https://new.example.com/cb"], "consent_required": True},
+        {
+            "redirect_uris": ["https://new.example.com/cb"],
+            "post_logout_redirect_uris": ["https://new.example.com/signed-out"],
+            "consent_required": True,
+        },
         client_id="abc",
     )
 
@@ -238,12 +271,14 @@ async def test_update_changes_redirect_uris_and_consent():
     assert response.status == 200
     updated = _json(response)
     assert updated["redirect_uris"] == ["https://new.example.com/cb"]
+    assert updated["post_logout_redirect_uris"] == ["https://new.example.com/signed-out"]
     assert updated["consent_required"] is True
     assert "secret" not in response.body.decode()
     # Editing a client leaves its sessions alone
     assert updated["active_sessions"] == 1
     stored = hass.data[DOMAIN]["clients"]["abc"]
     assert stored["redirect_uris"] == ["https://new.example.com/cb"]
+    assert stored["post_logout_redirect_uris"] == ["https://new.example.com/signed-out"]
     assert stored["client_name"] == "Grafana"
     hass.data[DOMAIN]["store"].async_save.assert_awaited_once()
 

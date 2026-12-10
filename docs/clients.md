@@ -16,29 +16,33 @@ The tab lists every client:
 - **Registered by itself (dynamic registration)**, the ones that came through `/oidc/register`.
 - **Identified by a metadata document**, such as Claude. These are not stored, so one is listed only while it holds a session, with the host that serves its document.
 
-Each shows its client ID and number of active sessions. A stored client also shows its redirect URIs and whether the consent screen is "Shown on every sign-in" or "Skipped".
+Each shows its client ID and number of active sessions. A stored client also shows its sign-in and post-logout redirect URIs, its token endpoint authentication method and whether the consent screen is "Shown on every sign-in" or "Skipped".
 
 ### Registering a client
 
 1. Select **Register a client**.
 2. Enter a **Name**, which people see when the application asks for access. It can be up to 100 characters, on one line, and no other client may have it.
 3. Enter the **Redirect URIs**, one per line: the addresses the application may send people back to.
-4. Leave **Require consent** off to skip the consent screen for this client, or turn it on to have people approve each sign-in. A client you register is trusted, so it is off by default.
-5. Select **Register**.
+4. Optionally enter **Post-logout redirect URIs**, one per line. Only these addresses may receive people after the application signs them out through `/oidc/logout`.
+5. Choose **Token endpoint authentication**. Confidential clients use a client secret with HTTP Basic (the default) or in the POST body. A public client has no secret and must use PKCE.
+6. Leave **Require consent** off to skip the consent screen for this client, or turn it on to have people approve each sign-in. A client you register is trusted, so it is off by default.
+7. Select **Register**.
 
-The page shows the **Client ID** and **Client secret**, each with a **Copy** button. Copy the secret now: only a hash of it is stored, so it cannot be shown again. A client ID is a random string of 43 letters, digits, `-` and `_`.
+The page shows the **Client ID** and, for confidential clients, the **Client secret**, each with a **Copy** button. Copy the secret now: only a hash of it is stored, so it cannot be shown again. A client ID is a random string of 43 letters, digits, `-` and `_`.
 
 A redirect URI has to be:
 
-- an absolute `https` address, or `http` on `localhost`, `127.0.0.1` or `[::1]`. Other schemes, such as `myapp://callback`, are refused;
+- an absolute `https` address, `http` on `localhost`, `127.0.0.1` or `[::1]`, or a native-app private-use URI with a reverse-domain scheme such as `com.example.app:/oauth2redirect`;
 - ASCII, with an international host name in its punycode form, so a look-alike cannot pass for another domain on the consent screen;
 - without a fragment (`#...`) or a user name and password.
 
 A sign-in must name one of the client's redirect URIs exactly. The one exception is a redirect URI on `http://localhost`, `http://127.0.0.1` or `http://[::1]`, which matches on any port as long as the rest is the same, since native applications such as Claude Code pick a port for each sign-in.
 
+The provider advertises `/oidc/logout` as its `end_session_endpoint`. An application may pass its `client_id`, an `id_token_hint`, and a registered `post_logout_redirect_uri`; the provider ends that user's refresh-token sessions for that client and redirects back with the optional `state`. Without a valid registered URI, it does not redirect to an unregistered address.
+
 ### Editing a client
 
-**Edit** changes a stored client's redirect URIs and whether it requires consent. Its name and secret stay as they are; to get a new secret, register a new client and revoke the old one.
+**Edit** changes a stored client's sign-in and post-logout redirect URIs and whether it requires consent. Its name, secret and token authentication method stay as they are; to change the authentication method, register a new client and revoke the old one.
 
 ### Revoking a client
 
@@ -52,8 +56,8 @@ The same operations are available as actions, under Developer tools > Actions, i
 
 | Action | Name | Fields | What it does |
 |---|---|---|---|
-| `oidc_provider.register_client` | Register OIDC Client | `client_name`, `redirect_uris`, `consent_required` | Registers a client and returns its client ID and secret |
-| `oidc_provider.update_client` | Update OIDC Client | `client_id`, `redirect_uris`, `consent_required` | Replaces a client's redirect URIs and, when given, its consent setting |
+| `oidc_provider.register_client` | Register OIDC Client | `client_name`, `redirect_uris`, `post_logout_redirect_uris`, `token_endpoint_auth_method`, `consent_required` | Registers a client and returns its ID and, for confidential clients, secret |
+| `oidc_provider.update_client` | Update OIDC Client | `client_id`, `redirect_uris`, `post_logout_redirect_uris`, `consent_required` | Replaces a client's redirect URIs and, when given, its logout URIs and consent setting |
 | `oidc_provider.revoke_client` | Revoke OIDC Client | `client_id` | Removes a client and ends every session it holds |
 | `oidc_provider.list_clients` | List OIDC Clients | none | Lists every client with its redirect URIs and active sessions |
 | `oidc_provider.rotate_signing_key` | Rotate Signing Key | `keep_previous_key` | Replaces the key that signs tokens, see [Rotating the signing key](security.md#rotating-the-signing-key) |
@@ -82,6 +86,8 @@ redirect_uris:
 consent_required: false
 ```
 
+`post_logout_redirect_uris` is optional and comma-separated. `token_endpoint_auth_method` can be `client_secret_basic` (default), `client_secret_post`, or `none`; the latter returns no secret and requires PKCE.
+
 Called from an automation or script without a response variable, it posts the credentials in a notification instead. Every Home Assistant user can read notifications, so dismiss it once you have saved the secret. A name that is already taken, or a redirect URI that breaks the rules above, is refused with a notification and, when a response was asked for, an error.
 
 ### Update OIDC Client
@@ -98,6 +104,8 @@ data:
 
 The redirect URIs replace the client's list. Leave `consent_required` out to keep the current setting. The result, or why the update failed, is posted in a notification. Clients registered before version 1.6.0 have no consent setting and show the consent screen until you set it to false.
 
+Leave `post_logout_redirect_uris` out to keep the current list, or provide a comma-separated list (empty to clear it).
+
 ### Revoke OIDC Client
 
 ```yaml
@@ -110,4 +118,4 @@ Revoking works as on the Clients page. For a client that signed in with a metada
 
 ### List OIDC Clients
 
-The list is posted in a notification, not in the log: every client with its client ID, redirect URIs, whether it requires consent and its active sessions, followed by the clients signed in through a metadata document. Client secrets cannot be shown. Called from Developer tools, or with a response variable, it also returns the list as `clients`.
+The list is posted in a notification, not in the log: every client with its client ID, sign-in and post-logout redirect URIs, token authentication method, whether it requires consent and its active sessions, followed by the clients signed in through a metadata document. Client secrets cannot be shown. Called from Developer tools, or with a response variable, it also returns the list as `clients`.

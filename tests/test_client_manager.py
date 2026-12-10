@@ -72,6 +72,33 @@ async def test_create_client_with_consent_required(mock_hass):
     assert stored_client["consent_required"] is True
 
 
+async def test_create_public_client_and_post_logout_uris(mock_hass):
+    """Public clients have no secret and can register an exact logout destination."""
+    logout_uris = ["com.example.app:/signed-out"]
+    result = await create_client(
+        mock_hass,
+        client_name="Mobile",
+        redirect_uris=["com.example.app:/callback"],
+        post_logout_redirect_uris=logout_uris,
+        token_endpoint_auth_method="none",
+    )
+
+    assert result["token_endpoint_auth_method"] == "none"
+    assert "client_secret" not in result
+    stored = mock_hass.data[DOMAIN]["clients"][result["client_id"]]
+    assert stored["post_logout_redirect_uris"] == logout_uris
+    assert "client_secret_hash" not in stored
+
+
+async def test_create_client_rejects_unsupported_authentication_method(mock_hass):
+    with pytest.raises(ValueError, match="token_endpoint_auth_method"):
+        await create_client(
+            mock_hass,
+            client_name="Unsupported",
+            token_endpoint_auth_method="client_secret_jwt",
+        )
+
+
 async def test_create_client_generates_unique_id(mock_hass):
     """Test that create_client generates a unique client ID."""
     result = await create_client(
@@ -520,3 +547,32 @@ def test_redirect_uri_that_does_not_parse_is_refused():
 
     with pytest.raises(ValueError, match="Invalid redirect_uri"):
         validate_redirect_uris(["https://[::1/callback"])
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "com.example.app:/oauth2redirect",
+        "com.example.app://oauth/callback",
+    ],
+)
+def test_reverse_domain_mobile_redirect_uris_are_allowed(uri):
+    from custom_components.oidc_provider.client_manager import validate_redirect_uris
+
+    validate_redirect_uris([uri])
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "myapp://callback",
+        "com.example.app:",
+        "com..example:/callback",
+        "mailto:user@example.com",
+    ],
+)
+def test_unqualified_or_incomplete_mobile_redirect_uris_are_refused(uri):
+    from custom_components.oidc_provider.client_manager import validate_redirect_uris
+
+    with pytest.raises(ValueError):
+        validate_redirect_uris([uri])
