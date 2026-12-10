@@ -24,18 +24,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 
 from .cimd import ClientMetadataError, async_resolve_client, client_id_host, is_client_id_url
-from .email_manager import (
-    EMAIL_CODE_MAX_ATTEMPTS,
-    EMAIL_CODE_RESEND_DELAY,
-    code_hash,
-    email_for_user,
-    new_verification_code,
-    save_email_records,
-    secure_code_match,
-    send_verification_email,
-    valid_email,
-    verification_expiry,
-)
 from .client_manager import (
     client_name_in_use,
     count_unused_dynamic_clients,
@@ -91,6 +79,18 @@ from .const import (
     SUPPORTED_SCOPES,
     TOKEN_USE_ACCESS,
     TOKEN_USE_ID,
+)
+from .email_manager import (
+    EMAIL_CODE_MAX_ATTEMPTS,
+    EMAIL_CODE_RESEND_DELAY,
+    code_hash,
+    email_for_user,
+    new_verification_code,
+    save_email_records,
+    secure_code_match,
+    send_verification_email,
+    valid_email,
+    verification_expiry,
 )
 from .resource_description import (
     InvalidChoice,
@@ -988,7 +988,7 @@ class OIDCContinueView(HomeAssistantView):
             return web.json_response(
                 {
                     "error": "mfa_required",
-                    "message": "SSO login requires a Home Assistant two-factor authentication method.",
+                    "message": "SSO requires a Home Assistant two-factor authentication method.",
                 },
                 status=403,
             )
