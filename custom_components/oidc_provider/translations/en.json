@@ -55,11 +55,11 @@
             "starttls": "STARTTLS",
             "none": "None"
           }
-        },
-        "error": {
-          "cannot_send_test_email": "Could not send the test email. Check the SMTP settings."
         }
       }
+    },
+    "error": {
+      "cannot_send_test_email": "Could not send the test email. Check the SMTP settings."
     }
   },
   "config_panel": {
