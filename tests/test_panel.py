@@ -95,6 +95,29 @@ def test_strings_view_needs_a_signed_in_user():
     assert OIDCStringsView.url == "/api/oidc_provider/strings"
 
 
+@needs_node
+def test_email_tab_is_available_to_users_and_includes_admin_management():
+    user_tabs = _run_panel("""
+      const panel = new OidcLoginPanel();
+      panel._home = true;
+      panel._tab = 'email';
+      panel._hass = { user: { is_admin: false } };
+      return panel._tabsHtml();
+    """)
+    admin_tabs = _run_panel("""
+      const panel = new OidcLoginPanel();
+      panel._home = true;
+      panel._tab = 'email';
+      panel._hass = { user: { is_admin: true } };
+      return panel._tabsHtml();
+    """)
+
+    assert 'data-tab="email"' in user_tabs
+    assert 'data-tab="clients"' not in user_tabs
+    assert 'data-tab="email"' in admin_tabs
+    assert 'data-tab="clients"' in admin_tabs
+
+
 # --- The panel's script -------------------------------------------------------
 
 

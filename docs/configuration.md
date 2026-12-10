@@ -55,3 +55,11 @@ The options keep what an install did before, so an upgrade changes nothing you r
 - **From a fork of this integration** that stores the same setting: a value you saved there is kept. An install where it was never saved looks the same as one from before 1.7.0, so registration is turned on; check the setting after switching.
 
 The integration logs what it chose for both options when it brings an older install up to date.
+
+## Email verification
+
+Set **Email SMTP host** and **Email sender address** under the integration's Configure options to enable user email verification. The integration connects to the configured SMTP host using implicit TLS (port 465 by default); SMTP username and password are optional. The sender must be an address accepted by that relay.
+
+Users can manage their own address in the integration's **Email address** panel. Changing an address requires their Home Assistant password and a six-digit code sent to the new address. Codes expire after 15 minutes and can be requested once per minute. A user without a verified address is stopped before the OIDC application redirect and continues only after entering the code. Administrators can set or remove a user's address from the same panel; an address set by an administrator is marked verified.
+
+Only verified addresses are returned in the OIDC `email` claim, with `email_verified: true`. Existing Home Assistant usernames or display names that resemble email addresses are not considered verified.

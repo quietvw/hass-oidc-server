@@ -780,6 +780,7 @@ def _continue_hass(pending=None, clients=None):
                 clients if clients is not None else {"client123": {"client_name": "Test App"}}
             ),
             "authorization_codes": {},
+            "emails": {"user123": {"email": "user@example.com", "verified": True}},
         }
     }
     return hass
@@ -3614,13 +3615,13 @@ async def test_oidc_userinfo_returns_email_when_name_is_email():
 
     assert response.status == 200
     data = json.loads(response.body.decode("utf-8"))
-    assert data["email"] == "john@example.com"
-    assert data["email_verified"] is False
+    assert "email" not in data
+    assert "email_verified" not in data
 
 
 @pytest.mark.asyncio
-async def test_oidc_userinfo_takes_email_from_username_without_verification_status():
-    """A username that looks like an email address goes as the email, with no email_verified."""
+async def test_oidc_userinfo_omits_email_from_unverified_username():
+    """A username that looks like an email address is not a verified email."""
     from cryptography.hazmat.backends import default_backend
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -3684,7 +3685,7 @@ async def test_oidc_userinfo_takes_email_from_username_without_verification_stat
 
     assert response.status == 200
     data = json.loads(response.body.decode("utf-8"))
-    assert data["email"] == "john@example.com"
+    assert "email" not in data
     assert "email_verified" not in data
 
 

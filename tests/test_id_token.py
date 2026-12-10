@@ -59,6 +59,7 @@ def _build_token_hass(
     auth_code_data: dict,
     refresh_token_data: dict | None = None,
     user=None,
+    emails=None,
 ):
     """Build a Mock hass instance suitable for OIDCTokenView."""
     mock_token_store = Mock()
@@ -80,6 +81,7 @@ def _build_token_hass(
             "jwt_kid": "test-kid-1",
             "jwt_verification_keys": {"test-kid-1": private_key.public_key()},
             "token_store": mock_token_store,
+            "emails": emails or {},
         }
     }
     hass.auth = Mock()
@@ -216,6 +218,7 @@ async def test_continue_propagates_nonce_and_stamps_auth_time():
             },
             "authorization_codes": {},
             "clients": {"test_client": {"client_name": "Test"}},
+            "emails": {"user123": {"email": "user@example.com", "verified": True}},
         }
     }
     before = int(time.time())
@@ -328,6 +331,7 @@ async def test_id_token_includes_scope_gated_claims():
     hass = _build_token_hass(
         private_key,
         user=user,
+        emails={"user123": {"email": "verified@example.com", "verified": True}},
         auth_code_data={
             "client_id": "test_client",
             "redirect_uri": "https://example.com/callback",
@@ -348,13 +352,13 @@ async def test_id_token_includes_scope_gated_claims():
     assert claims["name"] == "user@example.com"
     assert claims["username"] == "javi"
     assert claims["preferred_username"] == "javi"
-    assert claims["email"] == "user@example.com"
-    assert claims["email_verified"] is False
+    assert claims["email"] == "verified@example.com"
+    assert claims["email_verified"] is True
     assert claims["groups"] == ["owner"]
 
 
 @pytest.mark.asyncio
-async def test_id_token_takes_email_from_username_without_verification_status():
+async def test_id_token_omits_email_from_unverified_username():
     private_key, public_pem = _make_keys()
     verifier, challenge = _pkce_pair()
     user = _make_user(name="Javi", username="javi@example.com")
@@ -379,7 +383,7 @@ async def test_id_token_takes_email_from_username_without_verification_status():
     body = json.loads(response.body.decode("utf-8"))
     claims = _decode_id_token(body["id_token"], public_pem)
 
-    assert claims["email"] == "javi@example.com"
+    assert "email" not in claims
     assert "email_verified" not in claims
 
 

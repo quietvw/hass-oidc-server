@@ -26,12 +26,19 @@ from .client_manager import (
 from .const import (
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_EMAIL_SENDER,
+    CONF_EMAIL_SMTP_HOST,
+    CONF_EMAIL_SMTP_PASSWORD,
+    CONF_EMAIL_SMTP_PORT,
+    CONF_EMAIL_SMTP_USERNAME,
     CONF_REQUIRE_PKCE,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
+    DEFAULT_EMAIL_SMTP_PORT,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     PANEL_URL_PATH,
+    STORAGE_KEY_EMAILS,
     STORAGE_KEY_TOKENS,
 )
 from .http import (
@@ -159,6 +166,13 @@ def _apply_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.data[DOMAIN][CONF_ALLOW_CLIENT_METADATA_DOCUMENTS] = entry.options.get(
         CONF_ALLOW_CLIENT_METADATA_DOCUMENTS, DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS
     )
+    hass.data[DOMAIN]["email_smtp"] = {
+        "host": entry.options.get(CONF_EMAIL_SMTP_HOST, ""),
+        "port": entry.options.get(CONF_EMAIL_SMTP_PORT, DEFAULT_EMAIL_SMTP_PORT),
+        "username": entry.options.get(CONF_EMAIL_SMTP_USERNAME, ""),
+        "password": entry.options.get(CONF_EMAIL_SMTP_PASSWORD, ""),
+        "sender": entry.options.get(CONF_EMAIL_SENDER, ""),
+    }
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -173,6 +187,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN]["clients"] = stored_data.get("clients", {}) if stored_data else {}
     hass.data[DOMAIN]["authorization_codes"] = {}
     hass.data[DOMAIN]["store"] = store
+
+    email_store = Store(hass, 1, STORAGE_KEY_EMAILS)
+    email_data = await email_store.async_load()
+    hass.data[DOMAIN]["email_store"] = email_store
+    hass.data[DOMAIN]["emails"] = email_data.get("emails", {}) if email_data else {}
 
     # Load refresh tokens from persistent storage, filtering expired ones
     token_store = Store(hass, STORAGE_VERSION, STORAGE_KEY_TOKENS)

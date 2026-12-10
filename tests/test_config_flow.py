@@ -11,6 +11,10 @@ from custom_components.oidc_provider.config_flow import (
 from custom_components.oidc_provider.const import (
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_EMAIL_SMTP_HOST,
+    CONF_EMAIL_SMTP_PASSWORD,
+    CONF_EMAIL_SMTP_PORT,
+    DEFAULT_EMAIL_SMTP_PORT,
 )
 
 
@@ -209,6 +213,22 @@ class TestOIDCProviderOptionsFlow:
         result = await flow.async_step_init(user_input=None)
 
         assert _schema_default(result["data_schema"], CONF_ALLOW_CLIENT_METADATA_DOCUMENTS) is True
+
+    async def test_smtp_options_preserve_saved_password_without_pre_filling_it(self):
+        flow = _options_flow({CONF_EMAIL_SMTP_PASSWORD: "saved-secret"})
+
+        result = await flow.async_step_init(user_input=None)
+
+        assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_HOST) == ""
+        assert (
+            _schema_default(result["data_schema"], CONF_EMAIL_SMTP_PORT)
+            == DEFAULT_EMAIL_SMTP_PORT
+        )
+        assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_PASSWORD) == ""
+
+        result = await flow.async_step_init(user_input={"require_pkce": True})
+
+        assert result["data"][CONF_EMAIL_SMTP_PASSWORD] == "saved-secret"
 
     async def test_init_step_saves_dynamic_registration_choice(self):
         """Submitting the options form stores both settings."""

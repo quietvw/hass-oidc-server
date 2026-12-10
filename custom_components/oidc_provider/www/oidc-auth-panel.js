@@ -26,6 +26,7 @@ const FALLBACK_STRINGS = {
   "panel.error_title": "Something went wrong",
   "panel.error_hint": "The authorization could not be completed. Close this page and try again from the application.",
   "panel.sessions_error_hint": "Your connected applications could not be loaded or changed. Reload the page to try again.",
+  "panel.email_error_hint": "Your email address could not be loaded or changed. Check the details and try again.",
   "panel.request_gone": "That sign-in request is no longer valid. To sign in, start again from the application.",
   "panel.client_from_host": "{client} from {host}",
   "consent.heading": "Approve access?",
@@ -71,6 +72,24 @@ const FALLBACK_STRINGS = {
   "sessions.never": "never",
   "sessions.change_access": "Change access",
   "sessions.sign_out": "Sign out",
+  "email.heading": "Email address",
+  "email.required": "Verify an email address before continuing to the application.",
+  "email.current": "Current email address",
+  "email.verified": "Verified",
+  "email.unverified": "Not verified",
+  "email.address": "Email address",
+  "email.password": "Home Assistant password",
+  "email.send": "Send verification code",
+  "email.pending": "Enter the code sent to {email}.",
+  "email.code": "Verification code",
+  "email.verify": "Verify email",
+  "email.save": "Save",
+  "email.remove": "Remove",
+  "email.admin": "Manage users' email addresses",
+  "email.no_users": "No Home Assistant users found.",
+  "email.sent": "A verification code has been sent.",
+  "email.saved": "Email address verified.",
+  "email.removed": "Email address removed.",
   "change.heading": "Change access for {client}",
   "change.save": "Save",
   "change.cancel": "Cancel",
@@ -107,6 +126,8 @@ const ICONS = {
 const SESSIONS_URL = '/api/oidc_provider/sessions';
 const CLIENTS_URL = '/api/oidc_provider/clients';
 const STRINGS_URL = '/api/oidc_provider/strings';
+const EMAIL_URL = '/api/oidc_provider/email';
+const ADMIN_EMAILS_URL = '/api/oidc_provider/emails';
 
 const CLIENTS_ERROR_HINT = 'The clients could not be loaded. Reload the page to try again.';
 
@@ -1017,6 +1038,7 @@ class OidcLoginPanel extends HTMLElement {
   async connectedCallback() {
     const requestId = sessionStorage.getItem('oidc_request_id');
     if (!requestId) {
+      this._requestId = null;
       try {
         await this._waitForHass();
         await this._loadStrings();
@@ -1038,7 +1060,10 @@ class OidcLoginPanel extends HTMLElement {
       await this._waitForHass();
       const [details] = await Promise.all([this._fetchJson(this._continueUrl()), this._loadStrings()]);
 
-      if (details.consent_required) {
+      if (details.email_required) {
+        this._emailRequired = true;
+        await this._renderEmailSettings();
+      } else if (details.consent_required) {
         this._renderConsent(details);
       } else {
         await this._decide(true);
@@ -1051,6 +1076,8 @@ class OidcLoginPanel extends HTMLElement {
       // The stored request has expired or was already used. It stays in this
       // tab's storage until cleared, so clear it and show the applications.
       sessionStorage.removeItem('oidc_request_id');
+      this._requestId = null;
+      this._emailRequired = false;
       await this._renderHome(this._t('panel.request_gone'));
     }
   }
@@ -1059,8 +1086,10 @@ class OidcLoginPanel extends HTMLElement {
   // applications and, for administrators, the Clients tab.
   async _renderHome(notice = '') {
     this._home = true;
-    const wantsClients = new URLSearchParams(window.location.search).get('tab') === 'clients';
-    await this._showTab(wantsClients && this._isAdmin() ? 'clients' : 'sessions', notice);
+    this._emailRequired = false;
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    const tab = requestedTab === 'clients' && this._isAdmin() ? 'clients' : requestedTab;
+    await this._showTab(['email', 'sessions'].includes(tab) ? tab : 'sessions', notice);
   }
 
   _isAdmin() {
@@ -1073,12 +1102,21 @@ class OidcLoginPanel extends HTMLElement {
     try {
       if (tab === 'clients') {
         await this._renderClients(notice, 'info');
+      } else if (tab === 'email') {
+        await this._renderEmailSettings(notice);
       } else {
         await this._renderSessions(notice);
       }
     } catch (error) {
       if (this._tab === tab) {
-        this._renderError(error, tab === 'clients' ? CLIENTS_ERROR_HINT : 'panel.sessions_error_hint');
+        this._renderError(
+          error,
+          tab === 'clients'
+            ? CLIENTS_ERROR_HINT
+            : tab === 'email'
+              ? 'panel.email_error_hint'
+              : 'panel.sessions_error_hint'
+        );
       }
     }
   }
@@ -1093,8 +1131,8 @@ class OidcLoginPanel extends HTMLElement {
 
   _selectTab(tab) {
     const url = new URL(window.location.href);
-    if (tab === 'clients') {
-      url.searchParams.set('tab', 'clients');
+    if (tab === 'clients' || tab === 'email') {
+      url.searchParams.set('tab', tab);
     } else {
       url.searchParams.delete('tab');
     }
@@ -1103,12 +1141,12 @@ class OidcLoginPanel extends HTMLElement {
   }
 
   _tabsHtml() {
-    if (!this._home || !this._isAdmin()) {
+    if (!this._home) {
       return '';
     }
     const tab = (id, label) =>
       `<button type="button" data-tab="${id}"${this._tab === id ? ' aria-current="page"' : ''}>${label}</button>`;
-    return `<nav class="oidc-tabs" aria-label="Sections">${tab('sessions', this._t('sessions.heading'))}${tab('clients', 'Clients')}</nav>`;
+    return `<nav class="oidc-tabs" aria-label="Sections">${tab('sessions', this._t('sessions.heading'))}${tab('email', this._t('email.heading'))}${this._isAdmin() ? tab('clients', 'Clients') : ''}</nav>`;
   }
 
   _language() {
@@ -1940,6 +1978,150 @@ class OidcLoginPanel extends HTMLElement {
       await this._renderSessions();
     } catch (error) {
       this._renderError(error, 'panel.sessions_error_hint');
+    }
+  }
+
+  async _renderEmailSettings(notice = '') {
+    const email = await this._fetchJson(EMAIL_URL);
+    let users = [];
+    if (this._home && this._isAdmin()) {
+      ({ users } = await this._fetchJson(ADMIN_EMAILS_URL));
+    }
+    if (this._tab !== 'email' && this._home) {
+      return;
+    }
+    const status = email.verified ? this._t('email.verified') : this._t('email.unverified');
+    const pending = email.pending_email
+      ? `<p>${this._t('email.pending', { email: email.pending_email })}</p>
+        <label class="oidc-field"><span>${this._t('email.code')}</span><input id="oidc-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <div class="oidc-row"><ha-button id="oidc-email-verify">${this._t('email.verify')}</ha-button></div>`
+      : '';
+    const adminUsers = users
+      .map(
+        (user, index) => `
+          <section class="oidc-client">
+            <h2>${escapeHtml(user.name)}</h2>
+            <p>${user.verified ? this._t('email.verified') : this._t('email.unverified')}</p>
+            <label class="oidc-field"><span>${this._t('email.address')}</span><input type="text" data-admin-email="${index}" value="${escapeHtml(user.email || '')}" autocomplete="email"></label>
+            <div class="oidc-row">
+              <ha-button data-email-save="${index}">${this._t('email.save')}</ha-button>
+              <ha-button appearance="plain" variant="danger" data-email-remove="${index}">${this._t('email.remove')}</ha-button>
+            </div>
+          </section>`
+      )
+      .join('');
+    const adminSection =
+      this._home && this._isAdmin()
+        ? `<h2>${this._t('email.admin')}</h2>${adminUsers || `<p>${this._t('email.no_users')}</p>`}`
+        : '';
+    const heading = this._emailRequired ? this._t('email.required') : this._t('email.heading');
+    this._emailUsers = users;
+    this._renderCard(
+      `
+        <h1 tabindex="-1">${heading}</h1>
+        ${email.email ? `<p>${this._t('email.current')}: <bdi>${escapeHtml(email.email)}</bdi> — ${status}</p>` : ''}
+        ${pending}
+        <label class="oidc-field"><span>${this._t('email.address')}</span><input id="oidc-email-address" type="text" value="${escapeHtml(email.pending_email || email.email || '')}" autocomplete="email"></label>
+        <label class="oidc-field"><span>${this._t('email.password')}</span><input id="oidc-email-password" type="password" autocomplete="current-password"></label>
+        <div class="oidc-row"><ha-button id="oidc-email-send">${this._t('email.send')}</ha-button></div>
+        ${adminSection}
+      `,
+      notice ? `<ha-alert alert-type="info">${escapeHtml(notice)}</ha-alert>` : ''
+    );
+    this.querySelector('#oidc-email-send').addEventListener('click', () => this._sendEmailCode());
+    this.querySelector('#oidc-email-verify')?.addEventListener('click', () => this._verifyEmailCode());
+    for (const button of this.querySelectorAll('[data-email-save]')) {
+      button.addEventListener('click', () => this._adminSetEmail(Number(button.dataset.emailSave)));
+    }
+    for (const button of this.querySelectorAll('[data-email-remove]')) {
+      button.addEventListener('click', () => this._adminRemoveEmail(Number(button.dataset.emailRemove)));
+    }
+  }
+
+  async _sendEmailCode() {
+    if (!this._startRequest()) {
+      return;
+    }
+    try {
+      const email = this.querySelector('#oidc-email-address').value;
+      const password = this.querySelector('#oidc-email-password').value;
+      await this._fetchJson(EMAIL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      await this._renderEmailSettings(this._t('email.sent'));
+    } catch (error) {
+      this._renderError(error, 'panel.email_error_hint');
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  async _verifyEmailCode() {
+    if (!this._startRequest()) {
+      return;
+    }
+    try {
+      await this._fetchJson(EMAIL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: this.querySelector('#oidc-email-code').value }),
+      });
+      if (this._requestId) {
+        const details = await this._fetchJson(this._continueUrl(true));
+        this._emailRequired = false;
+        if (details.consent_required) {
+          this._renderConsent(details);
+        } else {
+          await this._decide(true);
+        }
+      } else {
+        await this._renderEmailSettings(this._t('email.saved'));
+      }
+    } catch (error) {
+      this._renderError(error, 'panel.email_error_hint');
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  async _adminSetEmail(index) {
+    const user = this._emailUsers[index];
+    if (!user || !this._startRequest()) {
+      return;
+    }
+    try {
+      await this._fetchJson(ADMIN_EMAILS_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: user.user_id,
+          email: this.querySelector(`[data-admin-email="${index}"]`).value,
+        }),
+      });
+      await this._renderEmailSettings(this._t('email.saved'));
+    } catch (error) {
+      this._renderError(error, 'panel.email_error_hint');
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  async _adminRemoveEmail(index) {
+    const user = this._emailUsers[index];
+    if (!user || !this._startRequest()) {
+      return;
+    }
+    try {
+      await this._fetchJson(`${ADMIN_EMAILS_URL}?user_id=${encodeURIComponent(user.user_id)}`, {
+        method: 'DELETE',
+      });
+      await this._renderEmailSettings(this._t('email.removed'));
+    } catch (error) {
+      this._renderError(error, 'panel.email_error_hint');
+    } finally {
+      this._busy = false;
     }
   }
 
