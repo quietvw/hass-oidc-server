@@ -458,7 +458,13 @@ async def test_oidc_discovery_endpoint():
     assert "client_secret_basic" in data["token_endpoint_auth_methods_supported"]
 
     # ID token claims advertised after id_token issuance was added
-    for claim in ("auth_time", "nonce", "at_hash"):
+    for claim in (
+        "auth_time",
+        "nonce",
+        "at_hash",
+        "username",
+        "preferred_username",
+    ):
         assert claim in data["claims_supported"]
 
 
@@ -3023,7 +3029,9 @@ async def test_oidc_userinfo_endpoint():
     mock_user = Mock()
     mock_user.id = "user123"
     mock_user.name = "Test User"
-    mock_user.credentials = []
+    mock_user.credentials = [
+        Mock(auth_provider_type="homeassistant", data={"username": "testuser"})
+    ]
     mock_user.is_owner = False
     admin_group = Mock()
     admin_group.id = "system-admin"
@@ -3062,6 +3070,8 @@ async def test_oidc_userinfo_endpoint():
     data = json.loads(body)
     assert data["sub"] == "user123"
     assert data["name"] == "Test User"
+    assert data["username"] == "testuser"
+    assert data["preferred_username"] == "testuser"
     assert "email" not in data  # "Test User" doesn't look like an email
     assert "groups" not in data
 
