@@ -30,11 +30,13 @@ from .const import (
     CONF_EMAIL_SMTP_HOST,
     CONF_EMAIL_SMTP_PASSWORD,
     CONF_EMAIL_SMTP_PORT,
+    CONF_EMAIL_SMTP_SECURITY,
     CONF_EMAIL_SMTP_USERNAME,
     CONF_REQUIRE_PKCE,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_EMAIL_SMTP_PORT,
+    DEFAULT_EMAIL_SMTP_SECURITY,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     PANEL_URL_PATH,
@@ -171,6 +173,7 @@ def _apply_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "port": entry.options.get(CONF_EMAIL_SMTP_PORT, DEFAULT_EMAIL_SMTP_PORT),
         "username": entry.options.get(CONF_EMAIL_SMTP_USERNAME, ""),
         "password": entry.options.get(CONF_EMAIL_SMTP_PASSWORD, ""),
+        "security": entry.options.get(CONF_EMAIL_SMTP_SECURITY, DEFAULT_EMAIL_SMTP_SECURITY),
         "sender": entry.options.get(CONF_EMAIL_SENDER, ""),
     }
 

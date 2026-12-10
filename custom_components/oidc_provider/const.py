@@ -80,8 +80,16 @@ CONF_EMAIL_SMTP_HOST = "email_smtp_host"
 CONF_EMAIL_SMTP_PORT = "email_smtp_port"
 CONF_EMAIL_SMTP_USERNAME = "email_smtp_username"
 CONF_EMAIL_SMTP_PASSWORD = "email_smtp_password"
+CONF_EMAIL_SMTP_SECURITY = "email_smtp_security"
+CONF_EMAIL_SMTP_TEST = "email_smtp_test"
 CONF_EMAIL_SENDER = "email_sender"
+DEFAULT_EMAIL_SMTP_HOST = ""
 DEFAULT_EMAIL_SMTP_PORT = 465
+DEFAULT_EMAIL_SMTP_USERNAME = ""
+DEFAULT_EMAIL_SMTP_PASSWORD = ""
+DEFAULT_EMAIL_SMTP_SECURITY = "tls"
+DEFAULT_EMAIL_SMTP_TEST = False
+DEFAULT_EMAIL_SENDER = ""
 
 # Dynamic client registration (RFC 7591). Off for new installs because anyone
 # who can reach /oidc/register can create a client while it is on.

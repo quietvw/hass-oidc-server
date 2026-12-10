@@ -744,6 +744,8 @@ const STYLES = `
     color: var(--secondary-text-color, #727272);
   }
   .oidc-field input[type="text"],
+  .oidc-field input[type="email"],
+  .oidc-field input[type="password"],
   .oidc-field textarea {
     box-sizing: border-box;
     width: 100%;
@@ -753,6 +755,24 @@ const STYLES = `
     background: var(--primary-background-color, #fafafa);
     color: var(--primary-text-color, #212121);
     font: inherit;
+  }
+  .oidc-field input:focus,
+  .oidc-field textarea:focus {
+    outline: 2px solid var(--primary-color, #03a9f4);
+    outline-offset: 1px;
+  }
+  .oidc-email-admin {
+    margin-top: 32px;
+  }
+  .oidc-email-admin h2 {
+    font-size: var(--ha-font-size-xl, 20px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    margin: 0 0 12px;
+  }
+  .oidc-email-user + .oidc-email-user {
+    border-top: 1px solid var(--divider-color, #e0e0e0);
+    margin-top: 20px;
+    padding-top: 4px;
   }
   .oidc-field textarea {
     min-height: 80px;
@@ -1999,10 +2019,10 @@ class OidcLoginPanel extends HTMLElement {
     const adminUsers = users
       .map(
         (user, index) => `
-          <section class="oidc-client">
+          <section class="oidc-client oidc-email-user">
             <h2>${escapeHtml(user.name)}</h2>
             <p>${user.verified ? this._t('email.verified') : this._t('email.unverified')}</p>
-            <label class="oidc-field"><span>${this._t('email.address')}</span><input type="text" data-admin-email="${index}" value="${escapeHtml(user.email || '')}" autocomplete="email"></label>
+            <label class="oidc-field"><span>${this._t('email.address')}</span><input type="email" data-admin-email="${index}" value="${escapeHtml(user.email || '')}" autocomplete="email"></label>
             <div class="oidc-row">
               <ha-button data-email-save="${index}">${this._t('email.save')}</ha-button>
               <ha-button appearance="plain" variant="danger" data-email-remove="${index}">${this._t('email.remove')}</ha-button>
@@ -2012,7 +2032,7 @@ class OidcLoginPanel extends HTMLElement {
       .join('');
     const adminSection =
       this._home && this._isAdmin()
-        ? `<h2>${this._t('email.admin')}</h2>${adminUsers || `<p>${this._t('email.no_users')}</p>`}`
+        ? `<section class="oidc-email-admin"><h2>${this._t('email.admin')}</h2>${adminUsers || `<p>${this._t('email.no_users')}</p>`}</section>`
         : '';
     const heading = this._emailRequired ? this._t('email.required') : this._t('email.heading');
     this._emailUsers = users;
@@ -2021,7 +2041,7 @@ class OidcLoginPanel extends HTMLElement {
         <h1 tabindex="-1">${heading}</h1>
         ${email.email ? `<p>${this._t('email.current')}: <bdi>${escapeHtml(email.email)}</bdi> — ${status}</p>` : ''}
         ${pending}
-        <label class="oidc-field"><span>${this._t('email.address')}</span><input id="oidc-email-address" type="text" value="${escapeHtml(email.pending_email || email.email || '')}" autocomplete="email"></label>
+        <label class="oidc-field"><span>${this._t('email.address')}</span><input id="oidc-email-address" type="email" value="${escapeHtml(email.pending_email || email.email || '')}" autocomplete="email"></label>
         <label class="oidc-field"><span>${this._t('email.password')}</span><input id="oidc-email-password" type="password" autocomplete="current-password"></label>
         <div class="oidc-row"><ha-button id="oidc-email-send">${this._t('email.send')}</ha-button></div>
         ${adminSection}

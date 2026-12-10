@@ -90,6 +90,14 @@ def test_the_panel_bundles_the_english_of_the_translations():
     }
 
 
+def test_email_form_styles_text_and_password_fields_consistently():
+    styles = PANEL.read_text()
+
+    assert '.oidc-field input[type="password"]' in styles
+    assert '.oidc-field input[type="email"]' in styles
+    assert ".oidc-email-admin" in styles
+
+
 def test_strings_view_needs_a_signed_in_user():
     assert OIDCStringsView.requires_auth is True
     assert OIDCStringsView.url == "/api/oidc_provider/strings"

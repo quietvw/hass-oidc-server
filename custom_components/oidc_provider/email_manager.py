@@ -11,7 +11,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import DEFAULT_EMAIL_SMTP_PORT, DEFAULT_EMAIL_SMTP_SECURITY, DOMAIN
 
 EMAIL_PATTERN = re.compile(
     r"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
@@ -49,27 +49,61 @@ async def save_email_records(hass: HomeAssistant) -> None:
 async def send_verification_email(hass: HomeAssistant, address: str, code: str) -> None:
     """Send a one-time verification code using the configured SMTP relay."""
     settings = hass.data[DOMAIN].get("email_smtp", {})
-    host = settings.get("host")
-    sender = settings.get("sender")
-    if not host or not sender:
-        raise ValueError("SMTP host and sender must be configured")
-
     message = EmailMessage()
     message["Subject"] = "Verify your Home Assistant email address"
-    message["From"] = sender
+    message["From"] = settings.get("sender", "")
     message["To"] = address
     message.set_content(
         f"Your Home Assistant email verification code is {code}. "
         f"It expires in {EMAIL_CODE_EXPIRY // 60} minutes."
     )
+    await _send_email(hass, settings, message)
+
+
+async def send_test_email(
+    hass: HomeAssistant, settings: dict[str, Any] | None = None
+) -> None:
+    """Send a test message to the configured sender address."""
+    if settings is None:
+        settings = hass.data[DOMAIN].get("email_smtp", {})
+    sender = settings.get("sender")
+    if not settings.get("host") or not sender:
+        raise ValueError("SMTP host and sender must be configured")
+
+    message = EmailMessage()
+    message["Subject"] = "Home Assistant SMTP test"
+    message["From"] = sender
+    message["To"] = sender
+    message.set_content("This is a test message from your Home Assistant OIDC Provider.")
+    await _send_email(hass, settings, message)
+
+
+async def _send_email(
+    hass: HomeAssistant, settings: dict[str, Any], message: EmailMessage
+) -> None:
+    """Send an email using the configured SMTP security mode."""
+    host = settings.get("host")
+    if not host or not settings.get("sender"):
+        raise ValueError("SMTP host and sender must be configured")
 
     def send() -> None:
-        with smtplib.SMTP_SSL(
-            host,
-            int(settings.get("port", 465)),
-            timeout=15,
-            context=ssl.create_default_context(),
-        ) as smtp:
+        security = settings.get("security", DEFAULT_EMAIL_SMTP_SECURITY)
+        port = int(settings.get("port", DEFAULT_EMAIL_SMTP_PORT))
+        if security == "tls":
+            smtp = smtplib.SMTP_SSL(
+                host,
+                port,
+                timeout=15,
+                context=ssl.create_default_context(),
+            )
+        elif security in ("starttls", "none"):
+            smtp = smtplib.SMTP(host, port, timeout=15)
+        else:
+            raise ValueError("Unsupported SMTP security mode")
+
+        with smtp:
+            if security == "starttls":
+                smtp.starttls(context=ssl.create_default_context())
             if settings.get("username"):
                 smtp.login(settings["username"], settings.get("password", ""))
             smtp.send_message(message)

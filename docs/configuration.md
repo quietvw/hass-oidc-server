@@ -15,6 +15,13 @@ Change the options later under Settings > Devices & services > OIDC Provider > C
 | Require PKCE | On | Every sign-in must use PKCE, see [Require PKCE](#require-pkce) |
 | Allow client metadata documents | On | Clients such as Claude sign in without registering, see [Allow client metadata documents](#allow-client-metadata-documents) |
 | Allow dynamic client registration | Off | Clients may register themselves, see [Allow dynamic client registration](#allow-dynamic-client-registration) |
+| Email SMTP host | Not set | SMTP server used for verification mail, see [Email SMTP host](#email-smtp-host) |
+| Email SMTP port | 465 | SMTP server port, see [Email SMTP port](#email-smtp-port) |
+| Email SMTP security | TLS | Connection security, see [Email SMTP security](#email-smtp-security) |
+| Email SMTP username | Not set | Optional SMTP login, see [Email SMTP username](#email-smtp-username) |
+| Email SMTP password | Not set | SMTP account password, see [Email SMTP password](#email-smtp-password) |
+| Email sender address | Not set | Sender and test-recipient address, see [Email sender address](#email-sender-address) |
+| Send a test email to the sender address | Off | Sends a test message when selected, see [Send a test email to the sender address](#send-a-test-email-to-the-sender-address) |
 
 The defaults are those of a new install. An install set up before version 1.8.0 may have other values; see [Upgrading from an older release](#upgrading-from-an-older-release).
 
@@ -58,7 +65,35 @@ The integration logs what it chose for both options when it brings an older inst
 
 ## Email verification
 
-Set **Email SMTP host** and **Email sender address** under the integration's Configure options to enable user email verification. The integration connects to the configured SMTP host using implicit TLS (port 465 by default); SMTP username and password are optional. The sender must be an address accepted by that relay.
+Configure the SMTP settings under the integration's Configure options to enable user email verification. Choose TLS for implicit TLS (usually port 465), STARTTLS (usually port 587), or None for a trusted network connection without encryption. SMTP username and password are optional. The sender must be an address accepted by that relay.
+
+### Email SMTP host
+
+The hostname of the SMTP server used to send verification codes. Leave it unset until you are ready to configure email verification.
+
+### Email SMTP port
+
+The SMTP server port. Common ports are 465 for TLS and 587 for STARTTLS.
+
+### Email SMTP security
+
+Choose **TLS**, **STARTTLS**, or **None**. The default TLS mode preserves the implicit TLS behavior of earlier releases. Use None only when the SMTP connection is protected by a trusted network.
+
+### Email SMTP username
+
+The optional username for SMTP authentication. Leave it unset if the relay does not require a login.
+
+### Email SMTP password
+
+The optional password for SMTP authentication. Home Assistant keeps the saved password when this field is left blank while reconfiguring.
+
+### Email sender address
+
+The address shown as the sender of verification messages. The test email is sent to this same address.
+
+### Send a test email to the sender address
+
+Select this checkbox when saving to send a one-time test message using the submitted SMTP settings. Options are saved only if the test message succeeds.
 
 Users can manage their own address in the integration's **Email address** panel. Changing an address requires their Home Assistant password and a six-digit code sent to the new address. Codes expire after 15 minutes and can be requested once per minute. A user without a verified address is stopped before the OIDC application redirect and continues only after entering the code. Administrators can set or remove a user's address from the same panel; an address set by an administrator is marked verified.
 
