@@ -18,6 +18,7 @@ from custom_components.oidc_provider import (
 from custom_components.oidc_provider.const import (
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
     PANEL_URL_PATH,
 )
@@ -1102,6 +1103,17 @@ class TestOptions:
 
         assert mock_hass.data[DOMAIN][CONF_REQUIRE_PKCE] is False
         assert mock_hass.data[DOMAIN][CONF_ALLOW_DYNAMIC_REGISTRATION] is False
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    async def test_update_options_applies_mfa_requirement(
+        self, mock_hass, mock_config_entry, enabled
+    ):
+        mock_hass.data = {DOMAIN: {}}
+        mock_config_entry.options = {CONF_REQUIRE_MFA_FOR_SSO: enabled}
+
+        await async_update_options(mock_hass, mock_config_entry)
+
+        assert mock_hass.data[DOMAIN][CONF_REQUIRE_MFA_FOR_SSO] is enabled
 
 
 def test_markdown_text_cannot_add_links_or_formatting():

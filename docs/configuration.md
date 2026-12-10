@@ -13,6 +13,7 @@ Change the options later under Settings > Devices & services > OIDC Provider > C
 | Option | Default | What it does |
 |---|---|---|
 | Require PKCE | On | Every sign-in must use PKCE, see [Require PKCE](#require-pkce) |
+| Require MFA for SSO | Off | Users need a Home Assistant MFA method set up on their account, see [Require MFA for SSO](#require-mfa-for-sso) |
 | Allow client metadata documents | On | Clients such as Claude sign in without registering, see [Allow client metadata documents](#allow-client-metadata-documents) |
 | Allow dynamic client registration | Off | Clients may register themselves, see [Allow dynamic client registration](#allow-dynamic-client-registration) |
 | Email SMTP host | Not set | SMTP server used for verification mail, see [Email SMTP host](#email-smtp-host) |
@@ -30,6 +31,10 @@ The defaults are those of a new install. An install set up before version 1.8.0 
 PKCE (Proof Key for Code Exchange) ties the code a sign-in produces to the application that started it, so a code intercepted on its way back is useless to anyone else. With this option on, every authorization request must carry an S256 code challenge, as OAuth 2.1 requires; one without is refused with "PKCE is required".
 
 Turn it off only for an application that cannot do PKCE and has a client secret. Clients without a secret, those identified by a metadata document and those that registered themselves as public clients, always need PKCE, whatever this option says. The `plain` method is never accepted.
+
+## Require MFA for SSO
+
+When enabled, a user must have at least one Home Assistant multi-factor authentication (MFA) method set up on their account before they can sign in to an OIDC application. This checks that MFA is configured for the account; Home Assistant handles the sign-in and any MFA challenge. Users without a configured method cannot continue to the application until they set one up in their Home Assistant profile.
 
 ## Allow client metadata documents
 

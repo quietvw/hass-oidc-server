@@ -32,11 +32,13 @@ from .const import (
     CONF_EMAIL_SMTP_PORT,
     CONF_EMAIL_SMTP_SECURITY,
     CONF_EMAIL_SMTP_USERNAME,
+    CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_EMAIL_SMTP_PORT,
     DEFAULT_EMAIL_SMTP_SECURITY,
+    DEFAULT_REQUIRE_MFA_FOR_SSO,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     PANEL_URL_PATH,
@@ -161,6 +163,9 @@ def _apply_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Copy the entry options into the runtime state the HTTP views read."""
     hass.data[DOMAIN][CONF_REQUIRE_PKCE] = entry.options.get(
         CONF_REQUIRE_PKCE, DEFAULT_REQUIRE_PKCE
+    )
+    hass.data[DOMAIN][CONF_REQUIRE_MFA_FOR_SSO] = entry.options.get(
+        CONF_REQUIRE_MFA_FOR_SSO, DEFAULT_REQUIRE_MFA_FOR_SSO
     )
     hass.data[DOMAIN][CONF_ALLOW_DYNAMIC_REGISTRATION] = entry.options.get(
         CONF_ALLOW_DYNAMIC_REGISTRATION, DEFAULT_ALLOW_DYNAMIC_REGISTRATION

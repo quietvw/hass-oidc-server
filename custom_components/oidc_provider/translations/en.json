@@ -25,6 +25,7 @@
         "description": "To register, edit or revoke clients, open [Manage clients]({clients_url}). To change what the applications signed in with your account can do, or sign them out, open [Connected applications]({sessions_url}). To verify or change your email address, open [Email address]({email_url}).",
         "data": {
           "require_pkce": "Require PKCE",
+          "require_mfa_for_sso": "Require MFA for SSO",
           "allow_client_metadata_documents": "Allow client metadata documents",
           "allow_dynamic_registration": "Allow dynamic client registration",
           "email_smtp_host": "Email SMTP host",
@@ -37,6 +38,7 @@
         },
         "data_description": {
           "require_pkce": "Authorization requests must carry an S256 PKCE code challenge, as OAuth 2.1 requires.",
+          "require_mfa_for_sso": "Only users with at least one Home Assistant MFA method set up on their account may sign in through OIDC.",
           "allow_client_metadata_documents": "Accept clients that identify themselves with an HTTPS URL serving their metadata (Client ID Metadata Documents). Claude, Claude Code and other MCP clients sign in this way without registering first. Home Assistant fetches the document from the public internet when a sign-in starts, and every sign-in through such a client stops on a consent screen showing the client's host. Turning this off ends the sessions of these clients at their next token refresh.",
           "allow_dynamic_registration": "Let clients register themselves at /oidc/register (RFC 7591). Anyone who can reach Home Assistant can then register a client, and every sign-in through such a client stops on a consent screen. Turning this off stops new registrations; clients that already registered keep working until you revoke them.",
           "email_smtp_host": "The SMTP server used to send email verification codes. Email verification is unavailable until a host and sender are configured.",
@@ -69,6 +71,7 @@
       "sessions_error_hint": "Your connected applications could not be loaded or changed. Reload the page to try again.",
       "email_error_hint": "Your email address could not be loaded or changed. Check the details and try again.",
       "request_gone": "That sign-in request is no longer valid. To sign in, start again from the application.",
+      "mfa_required": "This Home Assistant account must have two-factor authentication set up before it can sign in to this application. Enable an MFA method in your Home Assistant profile, then start sign-in again.",
       "client_from_host": "{client} from {host}"
     },
     "consent": {
