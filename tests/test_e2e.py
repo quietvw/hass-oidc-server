@@ -80,6 +80,12 @@ async def _setup_entry(hass: HomeAssistant, **entry_kwargs) -> MockConfigEntry:
 
     # The whole integration loaded cleanly on this HA version.
     assert entry.state is ConfigEntryState.LOADED
+    owner = await hass.auth.async_get_owner()
+    if owner is not None:
+        hass.data[DOMAIN]["emails"][owner.id] = {
+            "email": "owner@example.com",
+            "verified": True,
+        }
     return entry
 
 
@@ -1456,17 +1462,17 @@ async def test_client_management_page_requires_an_admin(
     assert (await (await hass_client_no_auth()).get(CLIENTS_URL)).status == 401
 
 
-async def test_options_dialog_links_to_client_management_and_connected_applications(
+async def test_options_dialog_links_to_client_management_and_user_settings(
     setup_provider: None, hass: HomeAssistant
 ) -> None:
-    """The Configure dialog on the integration's page points administrators at the Clients
-    tab of the panel, and at their own connected applications."""
+    """The Configure dialog links to client, session, and email management."""
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
     assert result["description_placeholders"] == {
         "clients_url": "/oidc_login?tab=clients",
         "sessions_url": "/oidc_login",
+        "email_url": "/oidc_login?tab=email",
     }
 
 

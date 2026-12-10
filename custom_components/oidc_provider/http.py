@@ -23,6 +23,18 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 
 from .cimd import ClientMetadataError, async_resolve_client, client_id_host, is_client_id_url
+from .email_manager import (
+    EMAIL_CODE_MAX_ATTEMPTS,
+    EMAIL_CODE_RESEND_DELAY,
+    code_hash,
+    email_for_user,
+    new_verification_code,
+    save_email_records,
+    secure_code_match,
+    send_verification_email,
+    valid_email,
+    verification_expiry,
+)
 from .client_manager import (
     client_name_in_use,
     count_unused_dynamic_clients,
@@ -746,28 +758,11 @@ def _resolve_user_groups(user: Any) -> list[str]:
     return groups
 
 
-def _looks_like_email(value: str) -> bool:
-    """Check if a string looks like an email address."""
-    if not value or "@" not in value:
-        return False
-    local, _, domain = value.rpartition("@")
-    return bool(local) and "." in domain
-
-
-def _email_claims(user: Any) -> dict:
-    """The email claims for a user, empty when Home Assistant knows no email for them.
-
-    A username that looks like an email address goes without ``email_verified``:
-    only an administrator sets usernames, but nobody checked the address, and a
-    client can then decide for itself. Failing that, a name that looks like one
-    goes as unverified, since the person sets their own name.
-    """
-    for credential in getattr(user, "credentials", []):
-        username = credential.data.get("username", "")
-        if credential.auth_provider_type == "homeassistant" and _looks_like_email(username):
-            return {"email": username}
-    if _looks_like_email(user.name or ""):
-        return {"email": user.name, "email_verified": False}
+def _email_claims(hass: HomeAssistant, user: Any) -> dict:
+    """Return OIDC email claims only for an explicitly verified address."""
+    email = email_for_user(hass, user.id)
+    if email:
+        return {"email": email["email"], "email_verified": True}
     return {}
 
 
@@ -808,6 +803,8 @@ async def setup_http_endpoints(hass: HomeAssistant) -> None:
     hass.http.register_view(OIDCSessionView())
     hass.http.register_view(OIDCSessionAccessView())
     hass.http.register_view(OIDCStringsView())
+    hass.http.register_view(OIDCEmailView())
+    hass.http.register_view(OIDCUserEmailsView())
     hass.http.register_view(OIDCClientsView())
 
 
@@ -858,6 +855,8 @@ class OIDCContinueView(HomeAssistantView):
         if isinstance(result, web.Response):
             return result
         stored_request, client = result
+        if email_for_user(hass, request["hass_user"].id) is None:
+            return web.json_response({"email_required": True, "consent_required": True})
 
         # hostname rather than netloc so userinfo can never dress up the host
         parsed = urlparse(stored_request["redirect_uri"])
@@ -962,6 +961,11 @@ class OIDCContinueView(HomeAssistantView):
         stored_request, client = result
         request_id = body["request_id"]
         approve = body.get("approve") is True
+        if email_for_user(hass, user.id) is None:
+            return web.json_response(
+                {"error": "email_required", "message": "Verify an email address first"},
+                status=403,
+            )
 
         access = None
         if approve:
@@ -2126,7 +2130,7 @@ class OIDCTokenView(HomeAssistantView):
             payload.update(_username_claims(user))
 
         if user and SCOPE_EMAIL in requested_scopes:
-            payload.update(_email_claims(user))
+            payload.update(_email_claims(hass, user))
 
         if user and SCOPE_GROUPS in requested_scopes:
             payload["groups"] = _resolve_user_groups(user)
@@ -2196,7 +2200,7 @@ class OIDCUserInfoView(HomeAssistantView):
                 userinfo.update(_username_claims(user))
 
             if SCOPE_EMAIL in requested_scopes:
-                userinfo.update(_email_claims(user))
+                userinfo.update(_email_claims(hass, user))
 
             if SCOPE_GROUPS in requested_scopes:
                 userinfo["groups"] = _resolve_user_groups(user)
@@ -2700,6 +2704,232 @@ class OIDCStringsView(HomeAssistantView):
         return web.json_response(
             {"language": language, "strings": await async_panel_strings(hass, language)}
         )
+
+
+def _email_response(body: dict[str, Any], status: int = 200) -> web.Response:
+    """Return an email-management response that is never cached."""
+    return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
+
+
+async def _password_matches(hass: HomeAssistant, user: Any, password: str) -> bool:
+    """Check a password against the user's Home Assistant auth credentials."""
+    for credential in getattr(user, "credentials", []):
+        username = credential.data.get("username")
+        provider = hass.auth.get_auth_provider(
+            credential.auth_provider_type, credential.auth_provider_id
+        )
+        validate_login = getattr(provider, "async_validate_login", None)
+        if not username or validate_login is None:
+            continue
+        try:
+            await validate_login(username, password)
+        except Exception:
+            continue
+        return True
+    return False
+
+
+class OIDCEmailView(HomeAssistantView):
+    """Let a signed-in user manage and verify their own email address."""
+
+    url = "/api/oidc_provider/email"
+    name = "api:oidc:email"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        """Return the signed-in user's email verification status."""
+        hass = request.app["hass"]
+        record = hass.data[DOMAIN].get("emails", {}).get(request["hass_user"].id, {})
+        return _email_response(
+            {
+                "email": record.get("email", ""),
+                "verified": bool(record.get("verified")),
+                "pending_email": record.get("pending_email", ""),
+            }
+        )
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Start email verification or confirm a one-time verification code."""
+        hass = request.app["hass"]
+        user = request["hass_user"]
+        try:
+            body = await request.json()
+        except ValueError:
+            return _email_response({"error": "invalid_request", "message": "Expected JSON"}, 400)
+        if not isinstance(body, dict):
+            return _email_response(
+                {"error": "invalid_request", "message": "Expected JSON object"}, 400
+            )
+
+        emails = hass.data[DOMAIN].setdefault("emails", {})
+        record = emails.setdefault(user.id, {})
+        code = body.get("code")
+        if code is not None:
+            if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
+                return _email_response(
+                    {"error": "invalid_code", "message": "Enter the six-digit code"}, 400
+                )
+            if (
+                not record.get("pending_code_hash")
+                or record.get("pending_expires_at", 0) <= time.time()
+            ):
+                return _email_response(
+                    {"error": "expired_code", "message": "Request a new code"}, 400
+                )
+            if record.get("code_attempts", 0) >= EMAIL_CODE_MAX_ATTEMPTS:
+                return _email_response(
+                    {"error": "too_many_attempts", "message": "Request a new code"}, 429
+                )
+            record["code_attempts"] = record.get("code_attempts", 0) + 1
+            if not secure_code_match(code, record["pending_code_hash"]):
+                await save_email_records(hass)
+                return _email_response(
+                    {"error": "invalid_code", "message": "The code is incorrect"}, 400
+                )
+            record["email"] = record.pop("pending_email")
+            record["verified"] = True
+            for key in ("pending_code_hash", "pending_expires_at", "code_attempts", "code_sent_at"):
+                record.pop(key, None)
+            await save_email_records(hass)
+            return _email_response({"email": record["email"], "verified": True})
+
+        address = body.get("email")
+        password = body.get("password")
+        if not valid_email(address):
+            return _email_response(
+                {"error": "invalid_email", "message": "Enter a valid email address"}, 400
+            )
+        if not isinstance(password, str) or not password:
+            return _email_response(
+                {"error": "password_required", "message": "Enter your Home Assistant password"},
+                400,
+            )
+        now = time.time()
+        if now - record.get("password_window", 0) >= 300:
+            record["password_attempts"] = 0
+            record["password_window"] = now
+        if record.get("password_attempts", 0) >= 5:
+            return _email_response(
+                {"error": "too_many_attempts", "message": "Wait before trying again"}, 429
+            )
+        if not await _password_matches(hass, user, password):
+            record["password_attempts"] = record.get("password_attempts", 0) + 1
+            record["password_window"] = record.get("password_window", now)
+            await save_email_records(hass)
+            return _email_response(
+                {"error": "invalid_password", "message": "The password is incorrect"}, 403
+            )
+        record.pop("password_attempts", None)
+        record.pop("password_window", None)
+        if record.get("verified") and record.get("email", "").casefold() == address.casefold():
+            return _email_response({"email": record["email"], "verified": True})
+        if time.time() - record.get("code_sent_at", 0) < EMAIL_CODE_RESEND_DELAY:
+            return _email_response(
+                {"error": "resend_wait", "message": "Wait before requesting another code"}, 429
+            )
+
+        code = new_verification_code()
+        record.update(
+            pending_email=address,
+            pending_code_hash=code_hash(code),
+            pending_expires_at=verification_expiry(),
+            code_attempts=0,
+            code_sent_at=time.time(),
+        )
+        try:
+            await send_verification_email(hass, address, code)
+        except Exception:
+            for key in (
+                "pending_email",
+                "pending_code_hash",
+                "pending_expires_at",
+                "code_attempts",
+                "code_sent_at",
+            ):
+                record.pop(key, None)
+            return _email_response(
+                {
+                    "error": "email_unavailable",
+                    "message": "Email could not be sent; check the SMTP settings",
+                },
+                503,
+            )
+        await save_email_records(hass)
+        return _email_response({"pending_email": address, "verification_required": True}, 202)
+
+
+class OIDCUserEmailsView(HomeAssistantView):
+    """Let administrators list, set, or remove users' email addresses."""
+
+    url = "/api/oidc_provider/emails"
+    name = "api:oidc:emails"
+    requires_auth = True
+
+    @staticmethod
+    def _refusal(request: web.Request) -> web.Response | None:
+        if request["hass_user"].is_admin:
+            return None
+        return _email_response(
+            {"error": "forbidden", "message": "Only administrators can manage emails"}, 403
+        )
+
+    async def get(self, request: web.Request) -> web.Response:
+        """List Home Assistant users and their email verification status."""
+        if (refusal := self._refusal(request)) is not None:
+            return refusal
+        hass = request.app["hass"]
+        records = hass.data[DOMAIN].get("emails", {})
+        users = await hass.auth.async_get_users()
+        return _email_response(
+            {
+                "users": [
+                    {
+                        "user_id": user.id,
+                        "name": user.name,
+                        "email": records.get(user.id, {}).get("email", ""),
+                        "verified": bool(records.get(user.id, {}).get("verified")),
+                    }
+                    for user in users
+                    if not user.system_generated
+                ]
+            }
+        )
+
+    async def put(self, request: web.Request) -> web.Response:
+        """Set an email address manually and mark it as verified."""
+        if (refusal := self._refusal(request)) is not None:
+            return refusal
+        hass = request.app["hass"]
+        try:
+            body = await request.json()
+        except ValueError:
+            return _email_response({"error": "invalid_request", "message": "Expected JSON"}, 400)
+        if not isinstance(body, dict):
+            return _email_response(
+                {"error": "invalid_request", "message": "Expected JSON object"}, 400
+            )
+        user_id, address = body.get("user_id"), body.get("email")
+        if not isinstance(user_id, str) or await hass.auth.async_get_user(user_id) is None:
+            return _email_response({"error": "not_found", "message": "No such user"}, 404)
+        if not valid_email(address):
+            return _email_response(
+                {"error": "invalid_email", "message": "Enter a valid email address"}, 400
+            )
+        hass.data[DOMAIN].setdefault("emails", {})[user_id] = {"email": address, "verified": True}
+        await save_email_records(hass)
+        return _email_response({"user_id": user_id, "email": address, "verified": True})
+
+    async def delete(self, request: web.Request) -> web.Response:
+        """Remove a user's linked email address."""
+        if (refusal := self._refusal(request)) is not None:
+            return refusal
+        hass = request.app["hass"]
+        user_id = request.query.get("user_id", "")
+        if await hass.auth.async_get_user(user_id) is None:
+            return _email_response({"error": "not_found", "message": "No such user"}, 404)
+        hass.data[DOMAIN].setdefault("emails", {}).pop(user_id, None)
+        await save_email_records(hass)
+        return _email_response({"user_id": user_id, "removed": True})
 
 
 def _client_error(error: str, message: str, status: int = 400) -> web.Response:

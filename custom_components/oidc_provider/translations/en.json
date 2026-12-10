@@ -22,16 +22,26 @@
     "step": {
       "init": {
         "title": "OIDC Provider Options",
-        "description": "To register, edit or revoke clients, open [Manage clients]({clients_url}). To change what the applications signed in with your account can do, or sign them out, open [Connected applications]({sessions_url}).",
+        "description": "To register, edit or revoke clients, open [Manage clients]({clients_url}). To change what the applications signed in with your account can do, or sign them out, open [Connected applications]({sessions_url}). To verify or change your email address, open [Email address]({email_url}).",
         "data": {
           "require_pkce": "Require PKCE",
           "allow_client_metadata_documents": "Allow client metadata documents",
-          "allow_dynamic_registration": "Allow dynamic client registration"
+          "allow_dynamic_registration": "Allow dynamic client registration",
+          "email_smtp_host": "Email SMTP host",
+          "email_smtp_port": "Email SMTP SSL port",
+          "email_smtp_username": "Email SMTP username",
+          "email_smtp_password": "Email SMTP password",
+          "email_sender": "Email sender address"
         },
         "data_description": {
           "require_pkce": "Authorization requests must carry an S256 PKCE code challenge, as OAuth 2.1 requires.",
           "allow_client_metadata_documents": "Accept clients that identify themselves with an HTTPS URL serving their metadata (Client ID Metadata Documents). Claude, Claude Code and other MCP clients sign in this way without registering first. Home Assistant fetches the document from the public internet when a sign-in starts, and every sign-in through such a client stops on a consent screen showing the client's host. Turning this off ends the sessions of these clients at their next token refresh.",
-          "allow_dynamic_registration": "Let clients register themselves at /oidc/register (RFC 7591). Anyone who can reach Home Assistant can then register a client, and every sign-in through such a client stops on a consent screen. Turning this off stops new registrations; clients that already registered keep working until you revoke them."
+          "allow_dynamic_registration": "Let clients register themselves at /oidc/register (RFC 7591). Anyone who can reach Home Assistant can then register a client, and every sign-in through such a client stops on a consent screen. Turning this off stops new registrations; clients that already registered keep working until you revoke them.",
+          "email_smtp_host": "The SMTP server used to send email verification codes. Email verification is unavailable until a host and sender are configured.",
+          "email_smtp_port": "The implicit TLS SMTP port, usually 465.",
+          "email_smtp_username": "Leave blank if the SMTP server does not require authentication.",
+          "email_smtp_password": "Password for the SMTP account.",
+          "email_sender": "The address shown as the sender of verification messages."
         }
       }
     }
@@ -43,6 +53,7 @@
       "error_title": "Something went wrong",
       "error_hint": "The authorization could not be completed. Close this page and try again from the application.",
       "sessions_error_hint": "Your connected applications could not be loaded or changed. Reload the page to try again.",
+      "email_error_hint": "Your email address could not be loaded or changed. Check the details and try again.",
       "request_gone": "That sign-in request is no longer valid. To sign in, start again from the application.",
       "client_from_host": "{client} from {host}"
     },
@@ -94,6 +105,26 @@
       "never": "never",
       "change_access": "Change access",
       "sign_out": "Sign out"
+    },
+    "email": {
+      "heading": "Email address",
+      "required": "Verify an email address before continuing to the application.",
+      "current": "Current email address",
+      "verified": "Verified",
+      "unverified": "Not verified",
+      "address": "Email address",
+      "password": "Home Assistant password",
+      "send": "Send verification code",
+      "pending": "Enter the code sent to {email}.",
+      "code": "Verification code",
+      "verify": "Verify email",
+      "save": "Save",
+      "remove": "Remove",
+      "admin": "Manage users' email addresses",
+      "no_users": "No Home Assistant users found.",
+      "sent": "A verification code has been sent.",
+      "saved": "Email address verified.",
+      "removed": "Email address removed."
     },
     "change": {
       "heading": "Change access for {client}",

@@ -58,6 +58,7 @@ async def _hass(stand_in, *, consent_required=True, choices=None):
             },
             "clients": {CLIENT: {"client_name": "App", "consent_required": consent_required}},
             "authorization_codes": {},
+            "emails": {USER: {"email": "user@example.com", "verified": True}},
             "access_choices": choices if choices is not None else {},
             "access_choices_store": Mock(async_save=AsyncMock()),
         },

@@ -6,6 +6,7 @@ DOMAIN = "oidc_provider"
 STORAGE_VERSION = 1
 STORAGE_KEY_KEYS = f"{DOMAIN}.keys"
 STORAGE_KEY_TOKENS = f"{DOMAIN}.tokens"
+STORAGE_KEY_EMAILS = f"{DOMAIN}.emails"
 # The access each user last chose for each client at each described resource
 STORAGE_KEY_ACCESS_CHOICES = f"{DOMAIN}.access_choices"
 
@@ -74,6 +75,14 @@ RATE_LIMIT_PENALTY = 60  # Lockout period in seconds after max attempts
 DEFAULT_REQUIRE_PKCE = True  # Default to required for security (OAuth 2.1 compliance)
 CONF_REQUIRE_PKCE = "require_pkce"
 
+# SMTP settings used to send email verification codes
+CONF_EMAIL_SMTP_HOST = "email_smtp_host"
+CONF_EMAIL_SMTP_PORT = "email_smtp_port"
+CONF_EMAIL_SMTP_USERNAME = "email_smtp_username"
+CONF_EMAIL_SMTP_PASSWORD = "email_smtp_password"
+CONF_EMAIL_SENDER = "email_sender"
+DEFAULT_EMAIL_SMTP_PORT = 465
+
 # Dynamic client registration (RFC 7591). Off for new installs because anyone
 # who can reach /oidc/register can create a client while it is on.
 DEFAULT_ALLOW_DYNAMIC_REGISTRATION = False
@@ -126,3 +135,4 @@ PANEL_URL_PATH = "oidc_login"
 PANEL_CLIENTS_PATH = f"/{PANEL_URL_PATH}?tab=clients"
 # The same panel, opened on the signed-in user's connected applications
 PANEL_SESSIONS_PATH = f"/{PANEL_URL_PATH}"
+PANEL_EMAIL_PATH = f"/{PANEL_URL_PATH}?tab=email"

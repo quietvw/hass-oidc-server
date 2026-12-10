@@ -3,16 +3,24 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .const import (
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_EMAIL_SENDER,
+    CONF_EMAIL_SMTP_HOST,
+    CONF_EMAIL_SMTP_PASSWORD,
+    CONF_EMAIL_SMTP_PORT,
+    CONF_EMAIL_SMTP_USERNAME,
     CONF_REQUIRE_PKCE,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
+    DEFAULT_EMAIL_SMTP_PORT,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     PANEL_CLIENTS_PATH,
+    PANEL_EMAIL_PATH,
     PANEL_SESSIONS_PATH,
 )
 
@@ -75,7 +83,13 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         """Manage the options."""
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            options = dict(user_input)
+            if not options.get(CONF_EMAIL_SMTP_PASSWORD):
+                if password := self.config_entry.options.get(CONF_EMAIL_SMTP_PASSWORD):
+                    options[CONF_EMAIL_SMTP_PASSWORD] = password
+                else:
+                    options.pop(CONF_EMAIL_SMTP_PASSWORD, None)
+            return self.async_create_entry(title="", data=options)
 
         # Get current options, defaulting to empty dict if None
         options = self.config_entry.options or {}
@@ -85,6 +99,7 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
             description_placeholders={
                 "clients_url": PANEL_CLIENTS_PATH,
                 "sessions_url": PANEL_SESSIONS_PATH,
+                "email_url": PANEL_EMAIL_PATH,
             },
             data_schema=vol.Schema(
                 {
@@ -105,6 +120,31 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
                             CONF_ALLOW_DYNAMIC_REGISTRATION, DEFAULT_ALLOW_DYNAMIC_REGISTRATION
                         ),
                     ): bool,
+                    vol.Optional(
+                        CONF_EMAIL_SMTP_HOST,
+                        default=options.get(CONF_EMAIL_SMTP_HOST, ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_EMAIL_SMTP_PORT,
+                        default=options.get(CONF_EMAIL_SMTP_PORT, DEFAULT_EMAIL_SMTP_PORT),
+                    ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+                    vol.Optional(
+                        CONF_EMAIL_SMTP_USERNAME,
+                        default=options.get(CONF_EMAIL_SMTP_USERNAME, ""),
+                    ): str,
+                    vol.Optional(
+                        CONF_EMAIL_SMTP_PASSWORD,
+                        default="",
+                    ): TextSelector(
+                        TextSelectorConfig(
+                            type=TextSelectorType.PASSWORD,
+                            autocomplete="new-password",
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_EMAIL_SENDER,
+                        default=options.get(CONF_EMAIL_SENDER, ""),
+                    ): str,
                 }
             ),
         )
