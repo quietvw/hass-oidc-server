@@ -3267,19 +3267,26 @@ class OIDCClientsView(HomeAssistantView):
         return _client_response(response_body, 201)
 
     async def patch(self, request: web.Request) -> web.Response:
-        """Change a stored client's redirect URIs and consent setting."""
+        """Change a stored client's redirect URIs and settings."""
         if (refusal := self._refusal(request)) is not None:
             return refusal
         hass = request.app["hass"]
         client_id = request.query.get("client_id", "")
         try:
             body = await self._body(request)
+            if "token_endpoint_auth_method" in body and body["token_endpoint_auth_method"] not in (
+                "client_secret_basic",
+                "client_secret_post",
+                "none",
+            ):
+                raise ValueError("token_endpoint_auth_method is not supported")
             client = await update_client(
                 hass,
                 client_id,
                 _redirect_uris_from(body),
                 _optional_bool(body, "consent_required"),
                 _optional_redirect_uris_from(body, "post_logout_redirect_uris"),
+                body.get("token_endpoint_auth_method"),
             )
         except KeyError:
             return _client_error("not_found", "No such client is registered", 404)
@@ -3288,7 +3295,10 @@ class OIDCClientsView(HomeAssistantView):
 
         _LOGGER.info("Administrator %s updated client %s", request["hass_user"].id, client_id)
         active = client_sessions(hass).get(client_id, {}).get("active_sessions", 0)
-        return _client_response(_managed_client(client_id, client, active))
+        response_body = _managed_client(client_id, client, active)
+        if "client_secret" in client:
+            response_body["client_secret"] = client["client_secret"]
+        return _client_response(response_body)
 
     async def delete(self, request: web.Request) -> web.Response:
         """Revoke a client: remove it if it is stored and end its sessions."""
