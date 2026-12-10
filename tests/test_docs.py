@@ -139,9 +139,16 @@ class TestOptions:
     def test_every_option_has_a_row_with_its_default(self):
         documented = {row[0]: row[1] for row in _rows(_section(self.page, "Options at a glance"))}
 
+        def display_default(key: str) -> str:
+            value = getattr(const, f"DEFAULT_{key.upper()}")
+            if isinstance(value, bool):
+                return "On" if value else "Off"
+            if key == "email_smtp_security":
+                return "TLS"
+            return str(value) or "Not set"
+
         assert documented == {
-            label: "On" if getattr(const, f"DEFAULT_{key.upper()}") else "Off"
-            for key, label in self._options().items()
+            label: display_default(key) for key, label in self._options().items()
         }
 
     def test_every_option_has_a_section(self):

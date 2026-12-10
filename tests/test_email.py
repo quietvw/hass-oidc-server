@@ -5,7 +5,12 @@ import time
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 from custom_components.oidc_provider.const import DOMAIN
-from custom_components.oidc_provider.email_manager import email_for_user, valid_email
+from custom_components.oidc_provider.email_manager import (
+    email_for_user,
+    send_test_email,
+    send_verification_email,
+    valid_email,
+)
 from custom_components.oidc_provider.http import (
     OIDCContinueView,
     OIDCEmailView,
@@ -149,6 +154,54 @@ def test_email_addresses_are_validated_before_storage_or_sending():
     assert not valid_email("not-an-address")
     assert not valid_email("person@example..com")
     assert not valid_email("person@example.com\nBcc: other@example.com")
+
+
+async def test_verification_email_supports_each_smtp_security_mode():
+    hass, _, _, _ = _hass()
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda callback: callback())
+
+    for mode in ("tls", "starttls", "none"):
+        smtp = MagicMock()
+        smtp.__enter__.return_value = smtp
+        hass.data[DOMAIN]["email_smtp"]["security"] = mode
+        with (
+            patch("custom_components.oidc_provider.email_manager.smtplib.SMTP_SSL") as smtp_ssl,
+            patch("custom_components.oidc_provider.email_manager.smtplib.SMTP") as smtp_plain,
+        ):
+            smtp_ssl.return_value = smtp
+            smtp_plain.return_value = smtp
+            await send_verification_email(hass, "person@example.com", "123456")
+
+        if mode == "tls":
+            smtp_ssl.assert_called_once()
+            smtp_plain.assert_not_called()
+            smtp.starttls.assert_not_called()
+        else:
+            smtp_plain.assert_called_once()
+            smtp_ssl.assert_not_called()
+            if mode == "starttls":
+                smtp.starttls.assert_called_once()
+            else:
+                smtp.starttls.assert_not_called()
+        assert smtp.send_message.call_args.args[0]["To"] == "person@example.com"
+
+
+async def test_test_email_is_sent_to_the_configured_sender():
+    hass, _, _, _ = _hass()
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda callback: callback())
+    smtp = MagicMock()
+    smtp.__enter__.return_value = smtp
+
+    with patch(
+        "custom_components.oidc_provider.email_manager.smtplib.SMTP_SSL",
+        return_value=smtp,
+    ):
+        await send_test_email(hass)
+
+    message = smtp.send_message.call_args.args[0]
+    assert message["From"] == "ha@example.com"
+    assert message["To"] == "ha@example.com"
+    assert message["Subject"] == "Home Assistant SMTP test"
 
 
 async def test_oidc_consent_requires_a_verified_email_before_redirect():

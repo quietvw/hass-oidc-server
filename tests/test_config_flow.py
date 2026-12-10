@@ -1,6 +1,6 @@
 """Test config flow for OIDC Provider integration."""
 
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant import data_entry_flow
 
@@ -14,7 +14,10 @@ from custom_components.oidc_provider.const import (
     CONF_EMAIL_SMTP_HOST,
     CONF_EMAIL_SMTP_PASSWORD,
     CONF_EMAIL_SMTP_PORT,
+    CONF_EMAIL_SMTP_SECURITY,
+    CONF_EMAIL_SMTP_TEST,
     DEFAULT_EMAIL_SMTP_PORT,
+    DEFAULT_EMAIL_SMTP_SECURITY,
 )
 
 
@@ -229,6 +232,70 @@ class TestOIDCProviderOptionsFlow:
         result = await flow.async_step_init(user_input={"require_pkce": True})
 
         assert result["data"][CONF_EMAIL_SMTP_PASSWORD] == "saved-secret"
+
+    async def test_smtp_security_defaults_to_tls_and_can_be_selected(self):
+        flow = _options_flow({})
+
+        result = await flow.async_step_init(user_input=None)
+
+        assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_SECURITY) == (
+            DEFAULT_EMAIL_SMTP_SECURITY
+        )
+        result = await flow.async_step_init(
+            user_input={"require_pkce": True, CONF_EMAIL_SMTP_SECURITY: "starttls"}
+        )
+
+        assert result["data"][CONF_EMAIL_SMTP_SECURITY] == "starttls"
+
+    async def test_test_email_is_sent_before_saving_and_not_persisted(self):
+        flow = _options_flow({})
+        input_options = {
+            "require_pkce": True,
+            "email_smtp_host": "smtp.example.com",
+            "email_smtp_port": 587,
+            CONF_EMAIL_SMTP_SECURITY: "starttls",
+            "email_sender": "ha@example.com",
+            CONF_EMAIL_SMTP_TEST: True,
+        }
+
+        with patch(
+            "custom_components.oidc_provider.config_flow.send_test_email",
+            new_callable=AsyncMock,
+        ) as send_test_email:
+            result = await flow.async_step_init(user_input=input_options)
+
+        assert CONF_EMAIL_SMTP_TEST not in result["data"]
+        send_test_email.assert_awaited_once_with(
+            flow.hass,
+            {
+                "host": "smtp.example.com",
+                "port": 587,
+                "security": "starttls",
+                "username": "",
+                "password": "",
+                "sender": "ha@example.com",
+            },
+        )
+
+    async def test_failed_test_email_keeps_the_form_open(self):
+        flow = _options_flow({})
+        input_options = {
+            "require_pkce": True,
+            CONF_EMAIL_SMTP_TEST: True,
+        }
+
+        with patch(
+            "custom_components.oidc_provider.config_flow.send_test_email",
+            new_callable=AsyncMock,
+            side_effect=OSError("relay unavailable"),
+        ):
+            result = await flow.async_step_init(user_input=input_options)
+
+        assert result["type"] == data_entry_flow.FlowResultType.FORM
+        assert result["errors"] == {"base": "cannot_send_test_email"}
+        assert (
+            _schema_default(result["data_schema"], CONF_EMAIL_SMTP_TEST) is True
+        )
 
     async def test_init_step_saves_dynamic_registration_choice(self):
         """Submitting the options form stores both settings."""
