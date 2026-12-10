@@ -3220,9 +3220,9 @@ class OIDCClientsView(HomeAssistantView):
             body = await self._body(request)
             client_name = validate_client_name(body.get("client_name"))
             redirect_uris = _redirect_uris_from(body)
-            post_logout_redirect_uris = _optional_redirect_uris_from(
-                body, "post_logout_redirect_uris"
-            ) or []
+            post_logout_redirect_uris = (
+                _optional_redirect_uris_from(body, "post_logout_redirect_uris") or []
+            )
             consent_required = _optional_bool(body, "consent_required") or False
             token_endpoint_auth_method = body.get(
                 "token_endpoint_auth_method", "client_secret_basic"

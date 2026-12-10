@@ -193,9 +193,7 @@ class TestOIDCProviderOptionsFlow:
     async def test_init_step_saves_mfa_requirement(self):
         flow = _options_flow({})
 
-        result = await flow.async_step_init(
-            user_input={CONF_REQUIRE_MFA_FOR_SSO: True}
-        )
+        result = await flow.async_step_init(user_input={CONF_REQUIRE_MFA_FOR_SSO: True})
 
         assert result["data"] == {CONF_REQUIRE_MFA_FOR_SSO: True}
 
@@ -244,8 +242,7 @@ class TestOIDCProviderOptionsFlow:
 
         assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_HOST) == ""
         assert (
-            _schema_default(result["data_schema"], CONF_EMAIL_SMTP_PORT)
-            == DEFAULT_EMAIL_SMTP_PORT
+            _schema_default(result["data_schema"], CONF_EMAIL_SMTP_PORT) == DEFAULT_EMAIL_SMTP_PORT
         )
         assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_PASSWORD) == ""
 
@@ -313,9 +310,7 @@ class TestOIDCProviderOptionsFlow:
 
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["errors"] == {"base": "cannot_send_test_email"}
-        assert (
-            _schema_default(result["data_schema"], CONF_EMAIL_SMTP_TEST) is True
-        )
+        assert _schema_default(result["data_schema"], CONF_EMAIL_SMTP_TEST) is True
 
     async def test_init_step_saves_dynamic_registration_choice(self):
         """Submitting the options form stores both settings."""

@@ -25,9 +25,7 @@ EMAIL_CODE_MAX_ATTEMPTS = 5
 def valid_email(value: Any) -> bool:
     """Return whether a value is a plausible, safe email address."""
     return (
-        isinstance(value, str)
-        and len(value) <= 254
-        and EMAIL_PATTERN.fullmatch(value) is not None
+        isinstance(value, str) and len(value) <= 254 and EMAIL_PATTERN.fullmatch(value) is not None
     )
 
 
@@ -60,9 +58,7 @@ async def send_verification_email(hass: HomeAssistant, address: str, code: str) 
     await _send_email(hass, settings, message)
 
 
-async def send_test_email(
-    hass: HomeAssistant, settings: dict[str, Any] | None = None
-) -> None:
+async def send_test_email(hass: HomeAssistant, settings: dict[str, Any] | None = None) -> None:
     """Send a test message to the configured sender address."""
     if settings is None:
         settings = hass.data[DOMAIN].get("email_smtp", {})
@@ -78,9 +74,7 @@ async def send_test_email(
     await _send_email(hass, settings, message)
 
 
-async def _send_email(
-    hass: HomeAssistant, settings: dict[str, Any], message: EmailMessage
-) -> None:
+async def _send_email(hass: HomeAssistant, settings: dict[str, Any], message: EmailMessage) -> None:
     """Send an email using the configured SMTP security mode."""
     host = settings.get("host")
     if not host or not settings.get("sender"):
@@ -123,9 +117,7 @@ def new_verification_code() -> str:
 
 def secure_code_match(code: str, expected_hash: str) -> bool:
     """Compare a submitted code with its stored digest in constant time."""
-    return isinstance(expected_hash, str) and secrets.compare_digest(
-        code_hash(code), expected_hash
-    )
+    return isinstance(expected_hash, str) and secrets.compare_digest(code_hash(code), expected_hash)
 
 
 def verification_expiry() -> float:

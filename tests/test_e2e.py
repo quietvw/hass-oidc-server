@@ -705,9 +705,7 @@ async def _refresh(
         },
         headers={
             **FORWARDED,
-            "Authorization": _basic_auth(
-                registration["client_id"], registration["client_secret"]
-            ),
+            "Authorization": _basic_auth(registration["client_id"], registration["client_secret"]),
         },
     )
     return resp.status, await resp.json()
@@ -1293,9 +1291,7 @@ async def test_client_revokes_its_session(
         },
         headers={
             **FORWARDED,
-            "Authorization": _basic_auth(
-                registration["client_id"], registration["client_secret"]
-            ),
+            "Authorization": _basic_auth(registration["client_id"], registration["client_secret"]),
         },
     )
     assert resp.status == 200
@@ -2359,9 +2355,7 @@ async def test_described_resource_named_only_when_redeeming_the_code_is_refused(
         },
         headers={
             **FORWARDED,
-            "Authorization": _basic_auth(
-                registration["client_id"], registration["client_secret"]
-            ),
+            "Authorization": _basic_auth(registration["client_id"], registration["client_secret"]),
         },
     )
 

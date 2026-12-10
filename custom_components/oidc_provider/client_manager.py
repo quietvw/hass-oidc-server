@@ -80,10 +80,7 @@ def validate_redirect_uris(redirect_uris: list[Any]) -> None:
             raise ValueError(f"Invalid redirect_uri: {uri}")
         # Enforce HTTPS except for localhost (RFC 8252 §8.3)
         if parsed.scheme == "http":
-            if (
-                not parsed.netloc
-                or parsed.hostname not in ["localhost", "127.0.0.1", "::1"]
-            ):
+            if not parsed.netloc or parsed.hostname not in ["localhost", "127.0.0.1", "::1"]:
                 raise ValueError(
                     f"Redirect URI must use HTTPS (HTTP only allowed for localhost): {uri}"
                 )

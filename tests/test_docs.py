@@ -147,9 +147,7 @@ class TestOptions:
                 return "TLS"
             return str(value) or "Not set"
 
-        assert documented == {
-            label: display_default(key) for key, label in self._options().items()
-        }
+        assert documented == {label: display_default(key) for key, label in self._options().items()}
 
     def test_every_option_has_a_section(self):
         for label in self._options().values():

@@ -158,9 +158,7 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
                 ): bool,
                 vol.Optional(
                     CONF_REQUIRE_MFA_FOR_SSO,
-                    default=options.get(
-                        CONF_REQUIRE_MFA_FOR_SSO, DEFAULT_REQUIRE_MFA_FOR_SSO
-                    ),
+                    default=options.get(CONF_REQUIRE_MFA_FOR_SSO, DEFAULT_REQUIRE_MFA_FOR_SSO),
                 ): bool,
                 vol.Optional(
                     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,

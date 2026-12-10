@@ -928,9 +928,7 @@ async def test_oidc_continue_view_get_blocks_user_without_mfa_when_required():
     hass.auth = Mock()
     hass.auth.async_get_enabled_mfa = AsyncMock(return_value={})
 
-    response = await OIDCContinueView().get(
-        _continue_request(hass, query={"request_id": "req123"})
-    )
+    response = await OIDCContinueView().get(_continue_request(hass, query={"request_id": "req123"}))
 
     assert response.status == 200
     assert json.loads(response.body.decode("utf-8")) == {"mfa_required": True}
@@ -944,9 +942,7 @@ async def test_oidc_continue_view_get_allows_user_with_mfa_when_required():
     hass.auth = Mock()
     hass.auth.async_get_enabled_mfa = AsyncMock(return_value={"totp": "TOTP"})
 
-    response = await OIDCContinueView().get(
-        _continue_request(hass, query={"request_id": "req123"})
-    )
+    response = await OIDCContinueView().get(_continue_request(hass, query={"request_id": "req123"}))
 
     assert response.status == 200
     assert json.loads(response.body.decode("utf-8"))["client_name"] == "Test App"
@@ -4330,9 +4326,7 @@ async def test_logout_rejects_an_access_token_as_an_id_token_hint():
         headers={"kid": "test-kid-1", "typ": "at+jwt"},
     )
 
-    response = await OIDCLogoutView().get(
-        _logout_request(hass, {"id_token_hint": access_token})
-    )
+    response = await OIDCLogoutView().get(_logout_request(hass, {"id_token_hint": access_token}))
 
     assert response.status == 400
     assert set(hass.data[DOMAIN]["refresh_tokens"]) == {"fam1.a"}
