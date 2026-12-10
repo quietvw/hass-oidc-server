@@ -7,5 +7,5 @@
   "documentation": "https://github.com/quietvw/hass-oidc-server",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/quietvw/hass-oidc-server/issues",
-  "version": "1.0.7"
+  "version": "1.0.8"
 }
