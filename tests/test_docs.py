@@ -160,6 +160,9 @@ class TestOptions:
 
         assert setup.items() <= self._options().items()
 
+    def test_test_email_error_is_declared_at_the_options_level(self):
+        assert self.translations["options"]["error"]["cannot_send_test_email"]
+
 
 class TestActions:
     """Managing clients lists every action with its name and fields."""
