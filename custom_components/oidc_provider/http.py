@@ -771,6 +771,16 @@ def _email_claims(user: Any) -> dict:
     return {}
 
 
+def _username_claims(user: Any) -> dict:
+    """The username claims for a user with a Home Assistant auth-provider username."""
+    for credential in getattr(user, "credentials", []):
+        if credential.auth_provider_type == "homeassistant":
+            username = credential.data.get("username")
+            if username:
+                return {"username": username, "preferred_username": username}
+    return {}
+
+
 async def setup_http_endpoints(hass: HomeAssistant) -> None:
     """Set up the OIDC HTTP endpoints."""
     # Load or generate the RSA keys tokens are signed and verified with
@@ -1055,6 +1065,8 @@ class OIDCDiscoveryView(HomeAssistantView):
             "claims_supported": [
                 "sub",
                 "name",
+                "username",
+                "preferred_username",
                 "email",
                 "email_verified",
                 "groups",
@@ -2111,6 +2123,7 @@ class OIDCTokenView(HomeAssistantView):
 
         if user and SCOPE_PROFILE in requested_scopes:
             payload["name"] = user.name
+            payload.update(_username_claims(user))
 
         if user and SCOPE_EMAIL in requested_scopes:
             payload.update(_email_claims(user))
@@ -2180,6 +2193,7 @@ class OIDCUserInfoView(HomeAssistantView):
 
             if SCOPE_PROFILE in requested_scopes:
                 userinfo["name"] = user.name
+                userinfo.update(_username_claims(user))
 
             if SCOPE_EMAIL in requested_scopes:
                 userinfo.update(_email_claims(user))

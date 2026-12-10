@@ -323,7 +323,7 @@ async def test_id_token_omits_nonce_when_not_requested():
 async def test_id_token_includes_scope_gated_claims():
     private_key, public_pem = _make_keys()
     verifier, challenge = _pkce_pair()
-    user = _make_user(name="user@example.com", is_owner=True)
+    user = _make_user(name="user@example.com", is_owner=True, username="javi")
 
     hass = _build_token_hass(
         private_key,
@@ -346,6 +346,8 @@ async def test_id_token_includes_scope_gated_claims():
     claims = _decode_id_token(body["id_token"], public_pem)
 
     assert claims["name"] == "user@example.com"
+    assert claims["username"] == "javi"
+    assert claims["preferred_username"] == "javi"
     assert claims["email"] == "user@example.com"
     assert claims["email_verified"] is False
     assert claims["groups"] == ["owner"]
@@ -405,7 +407,14 @@ async def test_id_token_excludes_claims_when_scopes_absent():
     body = json.loads(response.body.decode("utf-8"))
     claims = _decode_id_token(body["id_token"], public_pem)
 
-    for absent in ("name", "email", "email_verified", "groups"):
+    for absent in (
+        "name",
+        "username",
+        "preferred_username",
+        "email",
+        "email_verified",
+        "groups",
+    ):
         assert absent not in claims
 
 
