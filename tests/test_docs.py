@@ -163,6 +163,13 @@ class TestOptions:
     def test_test_email_error_is_declared_at_the_options_level(self):
         assert self.translations["options"]["error"]["cannot_send_test_email"]
 
+    def test_smtp_security_options_use_selector_translations(self):
+        assert self.translations["selector"]["email_smtp_security"]["options"] == {
+            "tls": "TLS",
+            "starttls": "STARTTLS",
+            "none": "None",
+        }
+
 
 class TestActions:
     """Managing clients lists every action with its name and fields."""
