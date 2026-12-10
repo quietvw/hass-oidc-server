@@ -433,7 +433,7 @@ def test_invalid_alg_failure_logs_actual_alg(mock_hass_with_keys, caplog):
             "iat": int(time.time()),
             "exp": int(time.time()) + 3600,
         },
-        "shared-secret",
+        "shared-secret-that-is-at-least-thirty-two-bytes",
         algorithm="HS256",
     )
 

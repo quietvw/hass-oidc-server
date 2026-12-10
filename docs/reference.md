@@ -27,6 +27,7 @@ The issuer appears in the discovery documents, as `iss` in every token, and as t
 | `/oidc/jwks` | GET | The public keys tokens are signed with |
 | `/oidc/revoke` | POST | Ends the session of a refresh token (RFC 7009) |
 | `/oidc/register` | POST | Dynamic client registration (RFC 7591), while it is turned on |
+| `/oidc/logout` | GET, POST | RP-initiated logout |
 
 The login page and the endpoints behind it need a Home Assistant sign-in, and are there for the page rather than for applications:
 
@@ -40,6 +41,8 @@ The login page and the endpoints behind it need a Home Assistant sign-in, and ar
 | `/oidc/sessions/{session_id}` | DELETE | The same |
 | `/api/oidc_provider/sessions/{session_id}/access` | GET, PUT | Describes and changes what one of them may do |
 | `/api/oidc_provider/strings` | GET | The page's text in the person's language |
+| `/api/oidc_provider/email` | GET, POST | The signed-in person's email and verification status |
+| `/api/oidc_provider/emails` | GET, PUT, DELETE | Lists and changes email addresses, for administrators |
 | `/api/oidc_provider/clients` | GET, POST, PATCH, DELETE | Lists, registers, edits and revokes clients, for administrators |
 
 ### Authorization
@@ -90,6 +93,7 @@ The OpenID Connect discovery document and the two copies of the authorization se
 | `userinfo_endpoint` | OpenID Connect discovery | `/oidc/userinfo` |
 | `jwks_uri` | All | `/oidc/jwks` |
 | `registration_endpoint` | All, while dynamic client registration is on | `/oidc/register` |
+| `end_session_endpoint` | All | `/oidc/logout` |
 | `revocation_endpoint` | All | `/oidc/revoke` |
 | `revocation_endpoint_auth_methods_supported` | All | The same as `token_endpoint_auth_methods_supported` |
 | `response_types_supported` | All | `code` |

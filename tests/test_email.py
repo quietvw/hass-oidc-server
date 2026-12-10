@@ -47,7 +47,11 @@ def _request(hass, user, body=None, is_admin=None, query=None):
     request = MagicMock()
     request.app = {"hass": hass}
     request.__getitem__.side_effect = lambda key: (
-        Mock(id=user.id, is_admin=user.is_admin if is_admin is None else is_admin)
+        Mock(
+            id=user.id,
+            is_admin=user.is_admin if is_admin is None else is_admin,
+            credentials=getattr(user, "credentials", []),
+        )
         if key == "hass_user"
         else None
     )
