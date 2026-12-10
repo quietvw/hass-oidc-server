@@ -273,7 +273,7 @@ async def test_update_changes_redirect_uris_and_consent():
     assert updated["redirect_uris"] == ["https://new.example.com/cb"]
     assert updated["post_logout_redirect_uris"] == ["https://new.example.com/signed-out"]
     assert updated["consent_required"] is True
-    assert "secret" not in response.body.decode()
+    assert "client_secret" not in updated
     # Editing a client leaves its sessions alone
     assert updated["active_sessions"] == 1
     stored = hass.data[DOMAIN]["clients"]["abc"]

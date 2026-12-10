@@ -68,6 +68,14 @@ def mock_token_store():
     return store
 
 
+def _mock_setup_stores(mock_store_class, mock_store, mock_token_store):
+    """Provide separate stores for clients, emails, and tokens during setup."""
+    email_store = Mock()
+    email_store.async_load = AsyncMock(return_value=None)
+    email_store.async_save = AsyncMock()
+    mock_store_class.side_effect = [mock_store, email_store, mock_token_store]
+
+
 class TestAsyncSetup:
     """Test async_setup function."""
 
@@ -115,7 +123,7 @@ class TestAsyncSetupEntry:
                 "refresh_tokens": {"t": {"client_id": "in_use", "expires_at": now + 1000}}
             }
         )
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         assert await async_setup_entry(mock_hass, mock_config_entry) is True
 
@@ -136,7 +144,7 @@ class TestAsyncSetupEntry:
         mock_token_store,
     ):
         """Test async_setup_entry initializes all data structures."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         result = await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -166,7 +174,7 @@ class TestAsyncSetupEntry:
         mock_store.async_load = AsyncMock(
             return_value={"clients": {"test_id": {"client_name": "Test Client"}}}
         )
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         result = await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -206,7 +214,7 @@ class TestAsyncSetupEntry:
                 }
             }
         )
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         result = await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -228,7 +236,7 @@ class TestAsyncSetupEntry:
         mock_token_store,
     ):
         """Test async_setup_entry registers HTTP endpoints."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -248,7 +256,7 @@ class TestAsyncSetupEntry:
         mock_token_store,
     ):
         """Test async_setup_entry registers static paths."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -268,7 +276,7 @@ class TestAsyncSetupEntry:
         mock_token_store,
     ):
         """Test async_setup_entry registers frontend panel."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -292,7 +300,7 @@ class TestAsyncSetupEntry:
         mock_token_store,
     ):
         """Test async_setup_entry registers all services."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -380,7 +388,7 @@ class TestRegisterClientService:
         mock_token_store,
     ):
         """Test register_client service creates client and notification."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_create_client.return_value = {
             "client_id": "test_id",
             "client_secret": "test_secret",
@@ -423,7 +431,7 @@ class TestRegisterClientService:
         mock_token_store,
     ):
         """Test register_client service rejects duplicate client names."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={
                 "clients": {"existing_id": {"client_name": "Existing Client", "redirect_uris": []}}
@@ -460,7 +468,7 @@ class TestRegisterClientService:
         mock_token_store,
     ):
         """A validation error from create_client surfaces as a failure notification."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -497,7 +505,7 @@ class TestRevokeClientService:
         mock_token_store,
     ):
         """Test revoke_client service removes client."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={"clients": {"test_id": {"client_name": "Test Client"}}}
         )
@@ -527,7 +535,7 @@ class TestRevokeClientService:
         mock_token_store,
     ):
         """Test revoke_client service handles non-existent client."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -558,7 +566,7 @@ class TestUpdateClientService:
         mock_token_store,
     ):
         """Test update_client service updates redirect URIs."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={
                 "clients": {
@@ -599,7 +607,7 @@ class TestUpdateClientService:
         mock_token_store,
     ):
         """Test update_client service handles non-existent client."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -631,7 +639,7 @@ class TestUpdateClientService:
         mock_token_store,
     ):
         """Updated redirect URIs get the same validation as registration."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={
                 "clients": {
@@ -676,7 +684,7 @@ class TestUpdateClientService:
         mock_token_store,
     ):
         """Operators clear the consent flag on clients they trust without re-registering."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={
                 "clients": {
@@ -728,7 +736,7 @@ class TestListClientsService:
         mock_token_store,
     ):
         """Test list_clients service lists all clients."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_store.async_load = AsyncMock(
             return_value={
                 "clients": {
@@ -771,7 +779,7 @@ class TestListClientsService:
         mock_token_store,
     ):
         """Test list_clients service with no clients."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -812,7 +820,7 @@ class TestRotateSigningKeyService:
         keep_previous_key,
     ):
         """Only admins can rotate, and the previous key is kept unless told otherwise."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -843,7 +851,7 @@ class TestRotateSigningKeyService:
         mock_token_store,
     ):
         """The schema refuses fields it does not define and values that are not booleans."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
 
         await async_setup_entry(mock_hass, mock_config_entry)
 
@@ -1063,7 +1071,7 @@ class TestOptions:
         mock_token_store,
     ):
         """The registration option is read into hass.data at setup."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_config_entry.options = {CONF_ALLOW_DYNAMIC_REGISTRATION: enabled}
 
         assert await async_setup_entry(mock_hass, mock_config_entry) is True
@@ -1084,7 +1092,7 @@ class TestOptions:
         mock_token_store,
     ):
         """An entry with no recorded setting does not allow registration."""
-        mock_store_class.side_effect = [mock_store, mock_token_store]
+        _mock_setup_stores(mock_store_class, mock_store, mock_token_store)
         mock_config_entry.options = {}
 
         assert await async_setup_entry(mock_hass, mock_config_entry) is True

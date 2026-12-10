@@ -209,7 +209,7 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
                 ): str,
                 vol.Optional(
                     CONF_EMAIL_SMTP_TEST,
-                    default=DEFAULT_EMAIL_SMTP_TEST,
+                    default=options.get(CONF_EMAIL_SMTP_TEST, DEFAULT_EMAIL_SMTP_TEST),
                 ): bool,
             }
         )

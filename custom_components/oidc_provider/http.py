@@ -1618,7 +1618,10 @@ def _authenticate_client(
             or (auth_method == "client_secret_post" and bool(auth_header) and not is_bearer)
             or (
                 auth_method == "none"
-                and ((bool(auth_header) and not is_bearer) or bool(client_secret))
+                and (
+                    (bool(auth_header) and not is_bearer)
+                    or (bool(client_secret) and _is_public_client(client))
+                )
             )
         ):
             _record_failed_attempt(hass, rate_limit_key, current_time)
