@@ -5,7 +5,13 @@ import smtplib
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .const import (
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
@@ -180,7 +186,12 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_EMAIL_SMTP_SECURITY,
                     default=options.get(CONF_EMAIL_SMTP_SECURITY, DEFAULT_EMAIL_SMTP_SECURITY),
-                ): vol.In(("tls", "starttls", "none")),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["tls", "starttls", "none"],
+                        translation_key=CONF_EMAIL_SMTP_SECURITY,
+                    )
+                ),
                 vol.Optional(
                     CONF_EMAIL_SMTP_USERNAME,
                     default=options.get(CONF_EMAIL_SMTP_USERNAME, DEFAULT_EMAIL_SMTP_USERNAME),

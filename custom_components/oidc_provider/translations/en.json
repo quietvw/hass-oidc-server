@@ -48,18 +48,20 @@
           "email_smtp_password": "Password for the SMTP account.",
           "email_sender": "The address shown as the sender of verification messages.",
           "email_smtp_test": "When selected, sends a test message to the sender address before saving these options."
-        },
-        "options": {
-          "email_smtp_security": {
-            "tls": "TLS",
-            "starttls": "STARTTLS",
-            "none": "None"
-          }
         }
       }
     },
     "error": {
       "cannot_send_test_email": "Could not send the test email. Check the SMTP settings."
+    }
+  },
+  "selector": {
+    "email_smtp_security": {
+      "options": {
+        "tls": "TLS",
+        "starttls": "STARTTLS",
+        "none": "None"
+      }
     }
   },
   "config_panel": {
