@@ -1574,6 +1574,9 @@ def _authenticate_client(
             )
             return web.json_response({"error": "invalid_client"}, status=401)
 
+    # Home Assistant's ****** authenticates the HTTP request, not the OAuth client.
+    is_bearer = auth_header.lower().startswith("bearer ")
+
     # Check rate limiting
     rate_limit_key = f"{client_id}:{request.remote}"
     rate_limits = hass.data[DOMAIN]["rate_limit_attempts"]
@@ -1612,8 +1615,11 @@ def _authenticate_client(
         is_basic = auth_header.startswith("Basic ")
         if (
             (auth_method == "client_secret_basic" and not is_basic)
-            or (auth_method == "client_secret_post" and bool(auth_header))
-            or (auth_method == "none" and (bool(auth_header) or bool(client_secret)))
+            or (auth_method == "client_secret_post" and bool(auth_header) and not is_bearer)
+            or (
+                auth_method == "none"
+                and ((bool(auth_header) and not is_bearer) or bool(client_secret))
+            )
         ):
             _record_failed_attempt(hass, rate_limit_key, current_time)
             return web.json_response({"error": "invalid_client"}, status=401)

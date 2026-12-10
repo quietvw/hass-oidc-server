@@ -5080,13 +5080,15 @@ def _code_hass(code_data, clients=None):
     return hass, token_store
 
 
-async def _post_code_grant(hass, client_id="test_client", secret="test_secret", **extra):
+async def _post_code_grant(
+    hass, client_id="test_client", secret="test_secret", request_headers=None, **extra
+):
     from custom_components.oidc_provider.http import OIDCTokenView
 
     request = MagicMock()
     request.app = {"hass": hass}
     request.remote = "127.0.0.1"
-    request.headers = {}
+    request.headers = request_headers or {}
     request.url = Mock()
     request.url.origin.return_value = "http://localhost"
     request.post = AsyncMock(
@@ -5168,6 +5170,36 @@ async def test_token_endpoint_accepts_a_registered_post_auth_client():
     )
 
     status, body = await _post_code_grant(hass)
+
+    assert status == 200
+    assert "access_token" in body
+
+
+@pytest.mark.asyncio
+async def test_token_endpoint_ignores_bearer_auth_for_public_client():
+    """A Home Assistant access token is not an OAuth client credential."""
+    import base64
+    import hashlib
+
+    verifier = "v" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+    challenge = challenge.decode("ascii").rstrip("=")
+    hass, _ = _code_hass(
+        {
+            "client_id": "public_client",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        },
+        clients={"public_client": {"token_endpoint_auth_method": "none"}},
+    )
+
+    status, body = await _post_code_grant(
+        hass,
+        "public_client",
+        "",
+        request_headers={"Authorization": "Be" "arer test-access-token"},
+        code_verifier=verifier,
+    )
 
     assert status == 200
     assert "access_token" in body
