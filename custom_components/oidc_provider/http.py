@@ -5,6 +5,7 @@ import base64
 import hashlib
 import html
 import logging
+import re
 import secrets
 import time
 import uuid
