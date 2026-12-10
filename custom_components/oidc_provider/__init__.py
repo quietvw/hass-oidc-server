@@ -283,7 +283,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             client_name = call.data.get("client_name")
             redirect_uris = call.data.get("redirect_uris", "").split(",")
             redirect_uris = [uri.strip() for uri in redirect_uris if uri.strip()]
+            post_logout_uris = call.data.get("post_logout_redirect_uris", "").split(",")
+            post_logout_uris = [uri.strip() for uri in post_logout_uris if uri.strip()]
             consent_required = bool(call.data.get("consent_required", False))
+            token_endpoint_auth_method = call.data.get(
+                "token_endpoint_auth_method", "client_secret_basic"
+            )
 
             # Check if client with same name already exists
             if client_name_in_use(hass, client_name):
@@ -300,10 +305,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass,
                 client_name=client_name,
                 redirect_uris=redirect_uris,
+                post_logout_redirect_uris=post_logout_uris,
+                token_endpoint_auth_method=token_endpoint_auth_method,
                 consent_required=consent_required,
             )
             client_id = client_info["client_id"]
-            client_secret = client_info["client_secret"]
+            client_secret = client_info.get("client_secret")
 
             _LOGGER.info(
                 "Registered OIDC client: %s | Client ID: %s | Redirect URIs: %s",
@@ -314,10 +321,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if call.return_response:
                 return {
                     "client_id": client_id,
-                    "client_secret": client_secret,
                     "client_name": client_info["client_name"],
                     "redirect_uris": redirect_uris,
+                    "post_logout_redirect_uris": post_logout_uris,
+                    "token_endpoint_auth_method": token_endpoint_auth_method,
                     "consent_required": consent_required,
+                    **({"client_secret": client_secret} if client_secret else {}),
                 }
 
             # Create persistent notification with credentials
@@ -330,10 +339,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         "message": (
                             f"**OIDC Client Registered: {client_name}**\n\n"
                             f"**Client ID:** `{client_id}`\n\n"
-                            f"**Client Secret:** `{client_secret}`\n\n"
-                            f"**Redirect URIs:** {', '.join(redirect_uris)}\n\n"
-                            f"⚠️ **Important:** Save these credentials now. "
-                            f"The client secret cannot be retrieved later."
+                            + (
+                                f"**Client Secret:** `{client_secret}`\n\n"
+                                "⚠️ **Important:** Save this secret now; "
+                                "it cannot be retrieved later.\n\n"
+                                if client_secret
+                                else "This public client has no secret and must use PKCE.\n\n"
+                            )
+                            + f"**Redirect URIs:** {', '.join(redirect_uris)}\n\n"
+                            + f"**Post-logout redirect URIs:** {', '.join(post_logout_uris)}"
                         ),
                         "notification_id": f"oidc_client_{client_id}",
                     },
@@ -373,6 +387,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         client_id = call.data.get("client_id")
         redirect_uris_input = call.data.get("redirect_uris", "")
         redirect_uris = [uri.strip() for uri in redirect_uris_input.split(",") if uri.strip()]
+        post_logout_uris = None
+        if "post_logout_redirect_uris" in call.data:
+            post_logout_input = call.data["post_logout_redirect_uris"]
+            post_logout_uris = [uri.strip() for uri in post_logout_input.split(",") if uri.strip()]
         consent_required = call.data.get("consent_required")
 
         async def fail(error_msg: str) -> None:
@@ -392,7 +410,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
 
         try:
-            client = await update_client(hass, client_id, redirect_uris, consent_required)
+            client = await update_client(
+                hass, client_id, redirect_uris, consent_required, post_logout_uris
+            )
         except ValueError as e:
             await fail(str(e))
             return
@@ -410,6 +430,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     f"**Updated Client: {client_name}**\n\n"
                     f"**Client ID:** `{client_id}`\n\n"
                     f"**New Redirect URIs:** {', '.join(redirect_uris)}\n\n"
+                    f"**Post-logout redirect URIs:** "
+                    f"{', '.join(client.get('post_logout_redirect_uris', []))}\n\n"
                     f"**Consent required:** {consent_label}"
                 ),
                 "notification_id": f"oidc_update_{client_id}",
@@ -435,6 +457,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "client_id": client_id,
                 "client_name": client_data["client_name"],
                 "redirect_uris": client_data["redirect_uris"],
+                "post_logout_redirect_uris": client_data.get("post_logout_redirect_uris", []),
+                "token_endpoint_auth_method": client_data.get(
+                    "token_endpoint_auth_method", "client_secret_basic"
+                ),
                 "consent_required": bool(client_data.get("consent_required", True)),
                 "active_sessions": sessions.get(client_id, {}).get("active_sessions", 0),
             }
@@ -466,10 +492,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             consent_label = "yes" if client_data.get("consent_required", True) else "no"
             active = sessions.get(client_id, {}).get("active_sessions", 0)
             redirect_uris = ", ".join(client_data["redirect_uris"])
+            auth_method = _markdown_text(
+                client_data.get("token_endpoint_auth_method", "client_secret_basic")
+            )
             message_parts.append(
                 f"\n**{_markdown_text(client_data['client_name'])}**\n"
                 f"- Client ID: {_markdown_text(client_id)}\n"
                 f"- Redirect URIs: {_markdown_text(redirect_uris)}\n"
+                f"- Post-logout redirect URIs: "
+                f"{_markdown_text(', '.join(client_data.get('post_logout_redirect_uris', [])))}\n"
+                f"- Token endpoint authentication: {auth_method}\n"
                 f"- Consent required: {consent_label}\n"
                 f"- Active sessions: {active}\n"
                 f"- ⚠️ Client Secret: Hidden (cannot be retrieved)\n"

@@ -55,7 +55,7 @@ def validate_client_name(client_name: Any) -> str:
 
 
 def validate_redirect_uris(redirect_uris: list[Any]) -> None:
-    """Check that every redirect URI is an absolute http(s) URL we can display safely.
+    """Check that every redirect URI is safe to register.
 
     Raises:
         ValueError: If any URI is malformed, not ASCII, uses a disallowed scheme,
@@ -76,17 +76,25 @@ def validate_redirect_uris(redirect_uris: list[Any]) -> None:
             parsed = urlparse(uri)
         except Exception as e:
             raise ValueError(f"Invalid redirect_uri: {uri}") from e
-        # Must have scheme and netloc (host)
-        if not parsed.scheme or not parsed.netloc:
+        if not parsed.scheme:
             raise ValueError(f"Invalid redirect_uri: {uri}")
         # Enforce HTTPS except for localhost (RFC 8252 §8.3)
         if parsed.scheme == "http":
-            if parsed.hostname not in ["localhost", "127.0.0.1", "::1"]:
+            if (
+                not parsed.netloc
+                or parsed.hostname not in ["localhost", "127.0.0.1", "::1"]
+            ):
                 raise ValueError(
                     f"Redirect URI must use HTTPS (HTTP only allowed for localhost): {uri}"
                 )
-        elif parsed.scheme != "https":
-            raise ValueError(f"Redirect URI must use http or https: {uri}")
+        elif parsed.scheme == "https":
+            if not parsed.netloc:
+                raise ValueError(f"Invalid redirect_uri: {uri}")
+        elif not _is_private_use_scheme(parsed.scheme) or not (parsed.netloc or parsed.path):
+            # RFC 8252 §7.1: private-use schemes are reverse-domain names.
+            raise ValueError(
+                f"Redirect URI must use http or https, or a reverse-domain mobile scheme: {uri}"
+            )
         # Userinfo has no place in a redirect URI and lets the authority
         # masquerade as another host on the consent screen.
         if parsed.username is not None or parsed.password is not None:
@@ -96,6 +104,18 @@ def validate_redirect_uris(redirect_uris: list[Any]) -> None:
             parsed.port
         except ValueError as e:
             raise ValueError(f"Redirect URI has an invalid port: {uri}") from e
+
+
+def _is_private_use_scheme(scheme: str) -> bool:
+    """Return whether a scheme is a reverse-domain name for a native app."""
+    labels = scheme.split(".")
+    return len(labels) > 1 and all(
+        label
+        and label[0].isalnum()
+        and label[-1].isalnum()
+        and all(char.isalnum() or char == "-" for char in label)
+        for label in labels
+    )
 
 
 def _is_unused_dynamic_client(client: dict[str, Any]) -> bool:
@@ -139,6 +159,7 @@ async def create_client(
     hass: HomeAssistant,
     client_name: str = "OIDC Client",
     redirect_uris: list[str] = None,
+    post_logout_redirect_uris: list[str] = None,
     grant_types: list[str] = None,
     response_types: list[str] = None,
     token_endpoint_auth_method: str = "client_secret_basic",
@@ -169,6 +190,8 @@ async def create_client(
     """
     if redirect_uris is None:
         redirect_uris = []
+    if post_logout_redirect_uris is None:
+        post_logout_redirect_uris = []
 
     if grant_types is None:
         grant_types = ["authorization_code", "refresh_token"]
@@ -178,6 +201,13 @@ async def create_client(
 
     client_name = validate_client_name(client_name)
     validate_redirect_uris(redirect_uris)
+    validate_redirect_uris(post_logout_redirect_uris)
+    if token_endpoint_auth_method not in (
+        "client_secret_basic",
+        "client_secret_post",
+        "none",
+    ):
+        raise ValueError("token_endpoint_auth_method is not supported")
 
     # Generate client credentials. A public client (token_endpoint_auth_method
     # none) gets no secret; it proves its grants with PKCE.
@@ -193,6 +223,7 @@ async def create_client(
     client_record = {
         "client_name": client_name,
         "redirect_uris": redirect_uris,
+        "post_logout_redirect_uris": post_logout_redirect_uris,
         "grant_types": grant_types,
         "response_types": response_types,
         "token_endpoint_auth_method": token_endpoint_auth_method,
@@ -217,6 +248,7 @@ async def create_client(
         "client_id": client_id,
         "client_name": client_name,
         "redirect_uris": redirect_uris,
+        "post_logout_redirect_uris": post_logout_redirect_uris,
         "grant_types": grant_types,
         "response_types": response_types,
         "token_endpoint_auth_method": token_endpoint_auth_method,
@@ -238,8 +270,9 @@ async def update_client(
     client_id: str,
     redirect_uris: list[str],
     consent_required: bool | None = None,
+    post_logout_redirect_uris: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Replace a stored client's redirect URIs and, when given, its consent setting.
+    """Replace a stored client's redirect URIs and any supplied optional settings.
 
     The redirect host is shown on the consent screen, so the URIs get the same
     validation as at registration.
@@ -254,7 +287,11 @@ async def update_client(
     clients = hass.data[DOMAIN]["clients"]
     client = clients[client_id]
     validate_redirect_uris(redirect_uris)
+    if post_logout_redirect_uris is not None:
+        validate_redirect_uris(post_logout_redirect_uris)
     client["redirect_uris"] = redirect_uris
+    if post_logout_redirect_uris is not None:
+        client["post_logout_redirect_uris"] = post_logout_redirect_uris
     if consent_required is not None:
         client["consent_required"] = bool(consent_required)
     await hass.data[DOMAIN]["store"].async_save({"clients": clients})

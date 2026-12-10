@@ -1,6 +1,6 @@
 register_client:
   name: Register OIDC Client
-  description: Register a new OIDC client application. The client ID and secret are returned in the response; called without a response variable, they are posted in a notification instead, which every user can read.
+  description: Register an OIDC client application. Confidential clients get a client ID and secret; a public client gets no secret and must use PKCE. Without a response variable, credentials are posted in a notification instead, which every user can read.
   fields:
     client_name:
       name: Client Name
@@ -11,11 +11,29 @@ register_client:
         text:
     redirect_uris:
       name: Redirect URIs
-      description: Comma-separated list of allowed redirect URIs
+      description: Comma-separated list of allowed sign-in redirect URIs
       required: true
       example: "https://app.example.com/callback"
       selector:
         text:
+    post_logout_redirect_uris:
+      name: Post-logout redirect URIs
+      description: Optional comma-separated list of allowed sign-out return addresses
+      required: false
+      example: "https://app.example.com/signed-out"
+      selector:
+        text:
+    token_endpoint_auth_method:
+      name: Token endpoint authentication
+      description: Authentication method for the token endpoint. Public clients must use PKCE.
+      required: false
+      default: client_secret_basic
+      selector:
+        select:
+          options:
+            - client_secret_basic
+            - client_secret_post
+            - none
     consent_required:
       name: Require consent
       description: Ask the user to approve each authorization on a consent screen. Off by default for clients you register yourself; dynamically registered clients always ask.
@@ -38,7 +56,7 @@ revoke_client:
 
 update_client:
   name: Update OIDC Client
-  description: Update redirect URIs and the consent setting for an existing OIDC client. Use "List OIDC Clients" to see all client IDs.
+  description: Update sign-in and post-logout redirect URIs and the consent setting for an existing OIDC client. Use "List OIDC Clients" to see all client IDs.
   fields:
     client_id:
       name: Client ID
@@ -60,10 +78,17 @@ update_client:
       required: false
       selector:
         boolean:
+    post_logout_redirect_uris:
+      name: Post-logout redirect URIs
+      description: Comma-separated list of allowed sign-out return addresses. Leave unset to keep the current list; provide an empty value to clear it.
+      required: false
+      example: "https://app.example.com/signed-out"
+      selector:
+        text:
 
 list_clients:
   name: List OIDC Clients
-  description: Display all OIDC clients with their IDs, redirect URIs and number of active sessions, including clients signed in through a metadata document (client secrets are hidden). Also returns the list as a response.
+  description: Display all OIDC clients with their IDs, redirect URIs, token authentication method and number of active sessions, including clients signed in through a metadata document (client secrets are hidden). Also returns the list as a response.
   fields: {}
 
 rotate_signing_key:

@@ -127,6 +127,39 @@ def test_email_tab_is_available_to_users_and_includes_admin_management():
 
 
 @needs_node
+def test_client_form_offers_logout_uris_and_public_authentication():
+    rendered = _run_panel("""
+      const panel = new OidcLoginPanel();
+      let html = '';
+      panel._renderCard = (value) => { html = value; };
+      panel.querySelector = () => ({ addEventListener() {} });
+      panel._renderClientForm();
+      return html;
+    """)
+
+    assert 'id="oidc-logout-uris"' in rendered
+    assert 'value="none"' in rendered
+    assert "Public client (no secret, PKCE required)" in rendered
+
+
+@needs_node
+def test_public_client_credentials_screen_does_not_show_a_secret_field():
+    rendered = _run_panel("""
+      const panel = new OidcLoginPanel();
+      let html = '';
+      let notice = '';
+      panel._renderCard = (value, message) => { html = value; notice = message; };
+      panel.querySelectorAll = () => [];
+      panel.querySelector = () => ({ addEventListener() {} });
+      panel._renderCredentials({ client_id: 'mobile', client_name: 'Mobile' });
+      return { html, notice };
+    """)
+
+    assert 'id="oidc-client-secret"' not in rendered["html"]
+    assert "has no secret and must use PKCE" in rendered["notice"]
+
+
+@needs_node
 def test_mfa_requirement_has_a_clear_login_panel_message():
     result = _run_panel("""
       const panel = new OidcLoginPanel();

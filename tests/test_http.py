@@ -19,6 +19,7 @@ from custom_components.oidc_provider.http import (
     OIDCContinueView,
     OIDCDiscoveryView,
     OIDCJWKSView,
+    OIDCLogoutView,
     OIDCRegisterView,
     _load_or_generate_keys,
     _use_signing_keys,
@@ -452,6 +453,7 @@ async def test_oidc_discovery_endpoint():
     assert data["token_endpoint"] == "https://homeassistant.local/oidc/token"
     assert data["userinfo_endpoint"] == "https://homeassistant.local/oidc/userinfo"
     assert data["jwks_uri"] == "https://homeassistant.local/oidc/jwks"
+    assert data["end_session_endpoint"] == "https://homeassistant.local/oidc/logout"
     assert data["registration_endpoint"] == "https://homeassistant.local/oidc/register"
 
     # Verify supported features
@@ -517,6 +519,7 @@ async def test_oauth2_authorization_server_metadata():
     assert data["issuer"] == "https://homeassistant.local/oidc"
     assert data["authorization_endpoint"] == "https://homeassistant.local/oidc/authorize"
     assert data["token_endpoint"] == "https://homeassistant.local/oidc/token"
+    assert data["end_session_endpoint"] == "https://homeassistant.local/oidc/logout"
     assert data["registration_endpoint"] == "https://homeassistant.local/oidc/register"
     assert "authorization_code" in data["grant_types_supported"]
     assert "refresh_token" in data["grant_types_supported"]
@@ -543,6 +546,7 @@ async def test_oauth2_authorization_server_metadata_alternate_path():
     assert data["issuer"] == "https://homeassistant.local/oidc"
     assert data["authorization_endpoint"] == "https://homeassistant.local/oidc/authorize"
     assert data["token_endpoint"] == "https://homeassistant.local/oidc/token"
+    assert data["end_session_endpoint"] == "https://homeassistant.local/oidc/logout"
     assert data["registration_endpoint"] == "https://homeassistant.local/oidc/register"
     assert "authorization_code" in data["grant_types_supported"]
     assert "refresh_token" in data["grant_types_supported"]
@@ -4149,6 +4153,9 @@ CIMD_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
         ("https://localhost:53682/callback", ["https://localhost/callback"], False),
         ("http://evil@localhost:53682/callback", ["http://localhost/callback"], False),
         ("http://localhost:99999/callback", ["http://localhost/callback"], False),
+        ("com.example.app:/callback", ["com.example.app:/callback"], True),
+        ("com.example.app:/other", ["com.example.app:/callback"], False),
+        ("com.example.app://callback", ["com.example.app:/callback"], False),
     ],
 )
 def test_redirect_uri_matching(requested, registered, allowed):
@@ -4183,6 +4190,173 @@ def test_client_authentication_metadata(dcr, cimd, methods, flag):
 
     assert metadata["token_endpoint_auth_methods_supported"] == methods
     assert metadata.get("client_id_metadata_document_supported") is flag
+
+
+def test_static_public_client_authentication_is_advertised():
+    from custom_components.oidc_provider.http import _client_authentication_metadata
+
+    hass = Mock()
+    hass.data = {
+        DOMAIN: {
+            "clients": {
+                "mobile": {
+                    "token_endpoint_auth_method": "none",
+                }
+            }
+        }
+    }
+
+    metadata = _client_authentication_metadata(hass)
+
+    assert metadata["token_endpoint_auth_methods_supported"] == [
+        "client_secret_post",
+        "client_secret_basic",
+        "none",
+    ]
+
+
+def _logout_request(hass, query):
+    request = MagicMock()
+    request.app = {"hass": hass}
+    request.query = query
+    request.headers = {}
+    request.url = Mock()
+    request.url.origin.return_value = "https://homeassistant.local"
+    return request
+
+
+def _logout_id_token(hass, **claims):
+    key = hass.data[DOMAIN]["jwt_private_key"]
+    return jwt.encode(
+        {
+            "iss": "https://homeassistant.local/oidc",
+            "aud": "test_client",
+            "sub": "user123",
+            "token_use": "id",
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 3600,
+            **claims,
+        },
+        key,
+        algorithm="RS256",
+        headers={"kid": "test-kid-1"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_the_hinted_users_client_sessions_and_returns_state():
+    hass, token_store = _rotation_hass(
+        {
+            "fam1.a": _stored_token(),
+            "fam2.b": _stored_token("fam2"),
+            "fam3.c": _stored_token("fam3", user_id="another_user"),
+            "fam4.d": _stored_token("fam4", client_id="other_client"),
+        }
+    )
+    hass.data[DOMAIN]["jwt_verification_keys"] = {
+        "test-kid-1": hass.data[DOMAIN]["jwt_private_key"].public_key()
+    }
+    hass.data[DOMAIN]["clients"]["test_client"]["post_logout_redirect_uris"] = [
+        "https://app.example.com/logout?from=ha"
+    ]
+    request = _logout_request(
+        hass,
+        {
+            "id_token_hint": _logout_id_token(hass),
+            "post_logout_redirect_uri": "https://app.example.com/logout?from=ha",
+            "state": "opaque value",
+        },
+    )
+
+    response = await OIDCLogoutView().get(request)
+
+    assert response.status == 302
+    assert response.headers["Location"] == (
+        "https://app.example.com/logout?from=ha&state=opaque+value"
+    )
+    assert set(hass.data[DOMAIN]["refresh_tokens"]) == {"fam3.c", "fam4.d"}
+    token_store.async_save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_logout_refuses_unregistered_redirect_without_revoking_sessions():
+    hass, token_store = _rotation_hass({"fam1.a": _stored_token()})
+    hass.data[DOMAIN]["jwt_verification_keys"] = {
+        "test-kid-1": hass.data[DOMAIN]["jwt_private_key"].public_key()
+    }
+
+    response = await OIDCLogoutView().get(
+        _logout_request(
+            hass,
+            {
+                "id_token_hint": _logout_id_token(hass),
+                "post_logout_redirect_uri": "https://attacker.example/callback",
+            },
+        )
+    )
+
+    assert response.status == 400
+    assert set(hass.data[DOMAIN]["refresh_tokens"]) == {"fam1.a"}
+    token_store.async_save.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_logout_refuses_id_token_hint_for_another_issuer():
+    hass, _ = _rotation_hass({})
+    hass.data[DOMAIN]["jwt_verification_keys"] = {
+        "test-kid-1": hass.data[DOMAIN]["jwt_private_key"].public_key()
+    }
+    hint = _logout_id_token(hass, iss="https://attacker.example/oidc")
+
+    response = await OIDCLogoutView().get(_logout_request(hass, {"id_token_hint": hint}))
+
+    assert response.status == 400
+
+
+@pytest.mark.asyncio
+async def test_logout_rejects_an_access_token_as_an_id_token_hint():
+    hass, _ = _rotation_hass({"fam1.a": _stored_token()})
+    key = hass.data[DOMAIN]["jwt_private_key"]
+    hass.data[DOMAIN]["jwt_verification_keys"] = {"test-kid-1": key.public_key()}
+    access_token = jwt.encode(
+        {
+            "iss": "https://homeassistant.local/oidc",
+            "aud": "test_client",
+            "sub": "user123",
+            "token_use": "access",
+        },
+        key,
+        algorithm="RS256",
+        headers={"kid": "test-kid-1", "typ": "at+jwt"},
+    )
+
+    response = await OIDCLogoutView().get(
+        _logout_request(hass, {"id_token_hint": access_token})
+    )
+
+    assert response.status == 400
+    assert set(hass.data[DOMAIN]["refresh_tokens"]) == {"fam1.a"}
+
+
+@pytest.mark.asyncio
+async def test_logout_accepts_form_post():
+    hass, _ = _rotation_hass({})
+    hass.data[DOMAIN]["clients"]["test_client"]["post_logout_redirect_uris"] = [
+        "https://app.example.com/logout"
+    ]
+    request = _logout_request(hass, {})
+    request.post = AsyncMock(
+        return_value={
+            "client_id": "test_client",
+            "post_logout_redirect_uri": "https://app.example.com/logout",
+            "state": "opaque",
+        }
+    )
+
+    response = await OIDCLogoutView().post(request)
+
+    assert response.status == 302
+    assert response.headers["Location"] == "https://app.example.com/logout?state=opaque"
 
 
 @pytest.mark.asyncio
@@ -4521,6 +4695,27 @@ async def test_oidc_register_view_marks_client_dynamic_and_records_attempt():
     assert stored["registration"] == "dynamic"
     assert "created_at" in stored
     assert len(hass.data[DOMAIN]["registration_times"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_oidc_registration_accepts_mobile_and_logout_redirect_uris():
+    hass = _register_hass()
+    request = _register_request(hass)
+    request.json.return_value = {
+        "client_name": "Mobile",
+        "redirect_uris": ["com.example.mobile:/callback"],
+        "post_logout_redirect_uris": ["com.example.mobile:/signed-out"],
+        "token_endpoint_auth_method": "none",
+    }
+
+    response = await OIDCRegisterView().post(request)
+
+    assert response.status == 201
+    data = json.loads(response.body)
+    assert "client_secret" not in data
+    assert data["post_logout_redirect_uris"] == ["com.example.mobile:/signed-out"]
+    stored = hass.data[DOMAIN]["clients"][data["client_id"]]
+    assert stored["token_endpoint_auth_method"] == "none"
 
 
 @pytest.mark.asyncio
@@ -4937,6 +5132,45 @@ async def test_token_endpoint_with_legacy_and_secretless_clients(client, secret,
     response_status, _ = await _post_code_grant(hass, "legacy", secret)
 
     assert response_status == status
+
+
+@pytest.mark.asyncio
+async def test_token_endpoint_honors_the_registered_authentication_method():
+    from custom_components.oidc_provider.security import hash_client_secret
+
+    hass, _ = _code_hass(
+        {"client_id": "test_client"},
+        clients={
+            "test_client": {
+                "token_endpoint_auth_method": "client_secret_basic",
+                "client_secret_hash": hash_client_secret("test_secret"),
+            }
+        },
+    )
+
+    status, body = await _post_code_grant(hass)
+
+    assert (status, body["error"]) == (401, "invalid_client")
+
+
+@pytest.mark.asyncio
+async def test_token_endpoint_accepts_a_registered_post_auth_client():
+    from custom_components.oidc_provider.security import hash_client_secret
+
+    hass, _ = _code_hass(
+        {"client_id": "test_client"},
+        clients={
+            "test_client": {
+                "token_endpoint_auth_method": "client_secret_post",
+                "client_secret_hash": hash_client_secret("test_secret"),
+            }
+        },
+    )
+
+    status, body = await _post_code_grant(hass)
+
+    assert status == 200
+    assert "access_token" in body
 
 
 @pytest.mark.asyncio
