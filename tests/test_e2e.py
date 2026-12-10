@@ -80,12 +80,12 @@ async def _setup_entry(hass: HomeAssistant, **entry_kwargs) -> MockConfigEntry:
 
     # The whole integration loaded cleanly on this HA version.
     assert entry.state is ConfigEntryState.LOADED
-    owner = await hass.auth.async_get_owner()
-    if owner is not None:
-        hass.data[DOMAIN]["emails"][owner.id] = {
-            "email": "owner@example.com",
-            "verified": True,
-        }
+    for user in await hass.auth.async_get_users():
+        if not user.system_generated:
+            hass.data[DOMAIN]["emails"][user.id] = {
+                "email": "owner@example.com",
+                "verified": True,
+            }
     return entry
 
 
