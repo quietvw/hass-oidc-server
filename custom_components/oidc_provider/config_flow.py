@@ -17,16 +17,18 @@ from .const import (
     CONF_EMAIL_SMTP_SECURITY,
     CONF_EMAIL_SMTP_TEST,
     CONF_EMAIL_SMTP_USERNAME,
+    CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
+    DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
+    DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_EMAIL_SENDER,
     DEFAULT_EMAIL_SMTP_HOST,
     DEFAULT_EMAIL_SMTP_PASSWORD,
-    DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
-    DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_EMAIL_SMTP_PORT,
     DEFAULT_EMAIL_SMTP_SECURITY,
     DEFAULT_EMAIL_SMTP_TEST,
     DEFAULT_EMAIL_SMTP_USERNAME,
+    DEFAULT_REQUIRE_MFA_FOR_SSO,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     PANEL_CLIENTS_PATH,
@@ -147,6 +149,12 @@ class OIDCProviderOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_REQUIRE_PKCE,
                     default=options.get(CONF_REQUIRE_PKCE, DEFAULT_REQUIRE_PKCE),
+                ): bool,
+                vol.Optional(
+                    CONF_REQUIRE_MFA_FOR_SSO,
+                    default=options.get(
+                        CONF_REQUIRE_MFA_FOR_SSO, DEFAULT_REQUIRE_MFA_FOR_SSO
+                    ),
                 ): bool,
                 vol.Optional(
                     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,

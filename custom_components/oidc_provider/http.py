@@ -55,9 +55,11 @@ from .const import (
     CODE_CHALLENGE_METHOD_S256,
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
+    DEFAULT_REQUIRE_MFA_FOR_SSO,
     DEFAULT_REQUIRE_PKCE,
     DOMAIN,
     GRANT_TYPE_AUTHORIZATION_CODE,
@@ -777,6 +779,13 @@ def _username_claims(user: Any) -> dict:
     return {}
 
 
+async def _user_has_required_mfa(hass: HomeAssistant, user: Any) -> bool:
+    """Return whether the user meets the configured MFA requirement."""
+    if not hass.data[DOMAIN].get(CONF_REQUIRE_MFA_FOR_SSO, DEFAULT_REQUIRE_MFA_FOR_SSO):
+        return True
+    return bool(await hass.auth.async_get_enabled_mfa(user))
+
+
 async def setup_http_endpoints(hass: HomeAssistant) -> None:
     """Set up the OIDC HTTP endpoints."""
     # Load or generate the RSA keys tokens are signed and verified with
@@ -856,6 +865,8 @@ class OIDCContinueView(HomeAssistantView):
         if isinstance(result, web.Response):
             return result
         stored_request, client = result
+        if not await _user_has_required_mfa(hass, request["hass_user"]):
+            return web.json_response({"mfa_required": True})
         if email_for_user(hass, request["hass_user"].id) is None:
             return web.json_response({"email_required": True, "consent_required": True})
 
@@ -960,6 +971,14 @@ class OIDCContinueView(HomeAssistantView):
         if isinstance(result, web.Response):
             return result
         stored_request, client = result
+        if not await _user_has_required_mfa(hass, user):
+            return web.json_response(
+                {
+                    "error": "mfa_required",
+                    "message": "SSO login requires a Home Assistant two-factor authentication method.",
+                },
+                status=403,
+            )
         request_id = body["request_id"]
         approve = body.get("approve") is True
         if email_for_user(hass, user.id) is None:

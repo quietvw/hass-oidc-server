@@ -8,7 +8,11 @@ from urllib.parse import parse_qs, urlparse
 import jwt
 import pytest
 
-from custom_components.oidc_provider.const import CONF_ALLOW_DYNAMIC_REGISTRATION, DOMAIN
+from custom_components.oidc_provider.const import (
+    CONF_ALLOW_DYNAMIC_REGISTRATION,
+    CONF_REQUIRE_MFA_FOR_SSO,
+    DOMAIN,
+)
 from custom_components.oidc_provider.http import (
     OAuth2AuthorizationServerMetadataAlternateView,
     OAuth2AuthorizationServerMetadataView,
@@ -911,6 +915,54 @@ async def test_oidc_continue_view_get_describes_request():
     }
     assert "req123" in hass.data[DOMAIN]["pending_auth_requests"]
     assert hass.data[DOMAIN]["authorization_codes"] == {}
+
+
+@pytest.mark.asyncio
+async def test_oidc_continue_view_get_blocks_user_without_mfa_when_required():
+    hass = _continue_hass(pending={"req123": _pending()})
+    hass.data[DOMAIN][CONF_REQUIRE_MFA_FOR_SSO] = True
+    hass.auth = Mock()
+    hass.auth.async_get_enabled_mfa = AsyncMock(return_value={})
+
+    response = await OIDCContinueView().get(
+        _continue_request(hass, query={"request_id": "req123"})
+    )
+
+    assert response.status == 200
+    assert json.loads(response.body.decode("utf-8")) == {"mfa_required": True}
+    hass.auth.async_get_enabled_mfa.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_oidc_continue_view_get_allows_user_with_mfa_when_required():
+    hass = _continue_hass(pending={"req123": _pending()})
+    hass.data[DOMAIN][CONF_REQUIRE_MFA_FOR_SSO] = True
+    hass.auth = Mock()
+    hass.auth.async_get_enabled_mfa = AsyncMock(return_value={"totp": "TOTP"})
+
+    response = await OIDCContinueView().get(
+        _continue_request(hass, query={"request_id": "req123"})
+    )
+
+    assert response.status == 200
+    assert json.loads(response.body.decode("utf-8"))["client_name"] == "Test App"
+
+
+@pytest.mark.asyncio
+async def test_oidc_continue_view_post_rechecks_mfa_before_issuing_code():
+    hass = _continue_hass(pending={"req123": _pending()})
+    hass.data[DOMAIN][CONF_REQUIRE_MFA_FOR_SSO] = True
+    hass.auth = Mock()
+    hass.auth.async_get_enabled_mfa = AsyncMock(return_value={})
+
+    response = await OIDCContinueView().post(
+        _continue_request(hass, body={"request_id": "req123", "approve": True})
+    )
+
+    assert response.status == 403
+    assert json.loads(response.body.decode("utf-8"))["error"] == "mfa_required"
+    assert hass.data[DOMAIN]["authorization_codes"] == {}
+    assert "req123" in hass.data[DOMAIN]["pending_auth_requests"]
 
 
 @pytest.mark.asyncio

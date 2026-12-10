@@ -127,6 +127,24 @@ def test_email_tab_is_available_to_users_and_includes_admin_management():
 
 
 @needs_node
+def test_mfa_requirement_has_a_clear_login_panel_message():
+    result = _run_panel("""
+      const panel = new OidcLoginPanel();
+      panel._strings = {
+        'panel.error_title': 'Sign-in unavailable',
+        'panel.mfa_required': 'Set up two-factor authentication first.',
+      };
+      let rendered = '';
+      panel._renderCard = (html) => { rendered = html; };
+      panel._renderMfaRequired();
+      return rendered;
+    """)
+
+    assert "Sign-in unavailable" in result
+    assert "Set up two-factor authentication first." in result
+
+
+@needs_node
 def test_pending_email_can_resend_its_verification_code():
     result = _run_panel("""
       const panel = new OidcLoginPanel();

@@ -16,6 +16,8 @@ from custom_components.oidc_provider.const import (
     CONF_EMAIL_SMTP_PORT,
     CONF_EMAIL_SMTP_SECURITY,
     CONF_EMAIL_SMTP_TEST,
+    CONF_REQUIRE_MFA_FOR_SSO,
+    DEFAULT_REQUIRE_MFA_FOR_SSO,
     DEFAULT_EMAIL_SMTP_PORT,
     DEFAULT_EMAIL_SMTP_SECURITY,
 )
@@ -178,6 +180,24 @@ class TestOIDCProviderOptionsFlow:
         # Verify form contains PKCE option
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert "require_pkce" in result["data_schema"].schema
+
+    async def test_init_step_defaults_mfa_requirement_to_off(self):
+        flow = _options_flow({})
+
+        result = await flow.async_step_init(user_input=None)
+
+        assert _schema_default(result["data_schema"], CONF_REQUIRE_MFA_FOR_SSO) is (
+            DEFAULT_REQUIRE_MFA_FOR_SSO
+        )
+
+    async def test_init_step_saves_mfa_requirement(self):
+        flow = _options_flow({})
+
+        result = await flow.async_step_init(
+            user_input={CONF_REQUIRE_MFA_FOR_SSO: True}
+        )
+
+        assert result["data"] == {CONF_REQUIRE_MFA_FOR_SSO: True}
 
     async def test_init_step_defaults_to_pkce_required(self):
         """Test init step defaults PKCE to True."""

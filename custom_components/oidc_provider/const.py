@@ -75,6 +75,10 @@ RATE_LIMIT_PENALTY = 60  # Lockout period in seconds after max attempts
 DEFAULT_REQUIRE_PKCE = True  # Default to required for security (OAuth 2.1 compliance)
 CONF_REQUIRE_PKCE = "require_pkce"
 
+# Require users to have a Home Assistant MFA module set up before SSO.
+DEFAULT_REQUIRE_MFA_FOR_SSO = False
+CONF_REQUIRE_MFA_FOR_SSO = "require_mfa_for_sso"
+
 # SMTP settings used to send email verification codes
 CONF_EMAIL_SMTP_HOST = "email_smtp_host"
 CONF_EMAIL_SMTP_PORT = "email_smtp_port"

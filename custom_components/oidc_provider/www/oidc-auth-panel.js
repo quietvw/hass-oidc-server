@@ -28,6 +28,7 @@ const FALLBACK_STRINGS = {
   "panel.sessions_error_hint": "Your connected applications could not be loaded or changed. Reload the page to try again.",
   "panel.email_error_hint": "Your email address could not be loaded or changed. Check the details and try again.",
   "panel.request_gone": "That sign-in request is no longer valid. To sign in, start again from the application.",
+  "panel.mfa_required": "This Home Assistant account must have two-factor authentication set up before it can sign in to this application. Enable an MFA method in your Home Assistant profile, then start sign-in again.",
   "panel.client_from_host": "{client} from {host}",
   "consent.heading": "Approve access?",
   "consent.alert": "You're about to give {client} access to your Home Assistant instance.",
@@ -1081,7 +1082,9 @@ class OidcLoginPanel extends HTMLElement {
       await this._waitForHass();
       const [details] = await Promise.all([this._fetchJson(this._continueUrl()), this._loadStrings()]);
 
-      if (details.email_required) {
+      if (details.mfa_required) {
+        this._renderMfaRequired();
+      } else if (details.email_required) {
         this._emailRequired = true;
         await this._renderEmailSettings();
       } else if (details.consent_required) {
@@ -1115,6 +1118,13 @@ class OidcLoginPanel extends HTMLElement {
 
   _isAdmin() {
     return Boolean(this._hass?.user?.is_admin);
+  }
+
+  _renderMfaRequired() {
+    this._renderCard(`
+      <h1 tabindex="-1">${this._t('panel.error_title')}</h1>
+      <p>${this._t('panel.mfa_required')}</p>
+    `);
   }
 
   async _showTab(tab, notice = '') {
@@ -1762,6 +1772,10 @@ class OidcLoginPanel extends HTMLElement {
     } catch (error) {
       return false;
     }
+    if (details.mfa_required) {
+      this._renderMfaRequired();
+      return false;
+    }
     const previous = this._access && { rows: this._access.rows, view: this._access.view };
     this._notice = this._t('consent.changed');
     this._renderConsent(details, previous);
@@ -2096,7 +2110,9 @@ class OidcLoginPanel extends HTMLElement {
       if (this._requestId) {
         const details = await this._fetchJson(this._continueUrl(true));
         this._emailRequired = false;
-        if (details.consent_required) {
+        if (details.mfa_required) {
+          this._renderMfaRequired();
+        } else if (details.consent_required) {
           this._renderConsent(details);
         } else {
           await this._decide(true);
