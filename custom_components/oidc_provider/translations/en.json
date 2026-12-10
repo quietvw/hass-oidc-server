@@ -129,6 +129,7 @@
       "address": "Email address",
       "password": "Home Assistant password",
       "send": "Send verification code",
+      "resend": "Resend verification code",
       "pending": "Enter the code sent to {email}.",
       "code": "Verification code",
       "verify": "Verify email",

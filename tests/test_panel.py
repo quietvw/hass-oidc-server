@@ -126,6 +126,37 @@ def test_email_tab_is_available_to_users_and_includes_admin_management():
     assert 'data-tab="clients"' in admin_tabs
 
 
+@needs_node
+def test_pending_email_can_resend_its_verification_code():
+    result = _run_panel("""
+      const panel = new OidcLoginPanel();
+      panel._home = true;
+      panel._tab = 'email';
+      panel._hass = { user: { is_admin: false } };
+      panel._fetchJson = async () => ({
+        email: 'person@example.com',
+        verified: false,
+        pending_email: 'person@example.com',
+      });
+      let rendered = '';
+      panel._renderCard = (html) => { rendered = html; };
+      const listeners = {};
+      panel.querySelector = (selector) => selector === '#oidc-email-resend'
+        ? { addEventListener: (_, listener) => { listeners.resend = listener; } }
+        : null;
+      panel.querySelectorAll = () => [];
+      let resent = false;
+      panel._sendEmailCode = async () => { resent = true; };
+      await panel._renderEmailSettings();
+      await listeners.resend();
+      return { rendered, resent };
+    """)
+
+    assert 'id="oidc-email-resend">Resend verification code</ha-button>' in result["rendered"]
+    assert 'id="oidc-email-verify"' in result["rendered"]
+    assert result["resent"]
+
+
 # --- The panel's script -------------------------------------------------------
 
 

@@ -80,6 +80,7 @@ const FALLBACK_STRINGS = {
   "email.address": "Email address",
   "email.password": "Home Assistant password",
   "email.send": "Send verification code",
+  "email.resend": "Resend verification code",
   "email.pending": "Enter the code sent to {email}.",
   "email.code": "Verification code",
   "email.verify": "Verify email",
@@ -2013,9 +2014,11 @@ class OidcLoginPanel extends HTMLElement {
     const status = email.verified ? this._t('email.verified') : this._t('email.unverified');
     const pending = email.pending_email
       ? `<p>${this._t('email.pending', { email: email.pending_email })}</p>
-        <label class="oidc-field"><span>${this._t('email.code')}</span><input id="oidc-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-        <div class="oidc-row"><ha-button id="oidc-email-verify">${this._t('email.verify')}</ha-button></div>`
+        <label class="oidc-field"><span>${this._t('email.code')}</span><input id="oidc-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>`
       : '';
+    const emailAction = email.pending_email
+      ? `<ha-button id="oidc-email-resend">${this._t('email.resend')}</ha-button>`
+      : `<ha-button id="oidc-email-send">${this._t('email.send')}</ha-button>`;
     const adminUsers = users
       .map(
         (user, index) => `
@@ -2043,12 +2046,14 @@ class OidcLoginPanel extends HTMLElement {
         ${pending}
         <label class="oidc-field"><span>${this._t('email.address')}</span><input id="oidc-email-address" type="email" value="${escapeHtml(email.pending_email || email.email || '')}" autocomplete="email"></label>
         <label class="oidc-field"><span>${this._t('email.password')}</span><input id="oidc-email-password" type="password" autocomplete="current-password"></label>
-        <div class="oidc-row"><ha-button id="oidc-email-send">${this._t('email.send')}</ha-button></div>
+        <div class="oidc-row">${emailAction}</div>
+        ${email.pending_email ? `<div class="oidc-row"><ha-button id="oidc-email-verify">${this._t('email.verify')}</ha-button></div>` : ''}
         ${adminSection}
       `,
       notice ? `<ha-alert alert-type="info">${escapeHtml(notice)}</ha-alert>` : ''
     );
-    this.querySelector('#oidc-email-send').addEventListener('click', () => this._sendEmailCode());
+    this.querySelector('#oidc-email-send')?.addEventListener('click', () => this._sendEmailCode());
+    this.querySelector('#oidc-email-resend')?.addEventListener('click', () => this._sendEmailCode());
     this.querySelector('#oidc-email-verify')?.addEventListener('click', () => this._verifyEmailCode());
     for (const button of this.querySelectorAll('[data-email-save]')) {
       button.addEventListener('click', () => this._adminSetEmail(Number(button.dataset.emailSave)));

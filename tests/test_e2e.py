@@ -90,7 +90,11 @@ async def _setup_entry(hass: HomeAssistant, **entry_kwargs) -> MockConfigEntry:
 
 
 @pytest.fixture
-async def setup_provider(enable_custom_integrations: None, hass: HomeAssistant) -> None:
+async def setup_provider(
+    enable_custom_integrations: None,
+    hass: HomeAssistant,
+    hass_admin_user: MockUser,
+) -> None:
     """Set the OIDC provider up via its config entry over the real HTTP stack.
 
     Only ``http`` is needed: ``async_register_built_in_panel`` registers into
@@ -102,6 +106,10 @@ async def setup_provider(enable_custom_integrations: None, hass: HomeAssistant) 
         minor_version=OIDCProviderConfigFlow.MINOR_VERSION,
         options={CONF_ALLOW_DYNAMIC_REGISTRATION: True},
     )
+    hass.data[DOMAIN]["emails"][hass_admin_user.id] = {
+        "email": "owner@example.com",
+        "verified": True,
+    }
 
 
 def _pkce_pair() -> tuple[str, str]:
