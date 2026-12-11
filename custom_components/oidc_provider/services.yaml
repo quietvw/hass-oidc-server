@@ -43,12 +43,13 @@ register_client:
         boolean:
     access_token_signed_response_alg:
       name: Access token signed response algorithm
-      description: RSA algorithm used to sign access tokens.
+      description: Algorithm used to sign access tokens. Choose none for an unsigned JWT.
       required: false
       default: RS256
       selector:
         select:
           options:
+            - none
             - RS256
             - RS384
             - RS512
@@ -115,11 +116,12 @@ update_client:
         text:
     access_token_signed_response_alg:
       name: Access token signed response algorithm
-      description: RSA algorithm used to sign access tokens. Leave unset to keep the current value.
+      description: Algorithm used to sign access tokens. Choose none for an unsigned JWT; leave unset to keep the current value.
       required: false
       selector:
         select:
           options:
+            - none
             - RS256
             - RS384
             - RS512

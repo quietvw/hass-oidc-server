@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    ACCESS_TOKEN_SIGNING_ALGORITHMS,
     CLIENT_SIGNING_ALGORITHMS,
     DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG,
     DYNAMIC_CLIENT_RETENTION,
@@ -214,7 +215,9 @@ async def create_client(
     ):
         raise ValueError("token_endpoint_auth_method is not supported")
     _validate_signing_algorithm(
-        access_token_signed_response_alg, "access_token_signed_response_alg"
+        access_token_signed_response_alg,
+        "access_token_signed_response_alg",
+        ACCESS_TOKEN_SIGNING_ALGORITHMS,
     )
     if userinfo_signed_response_alg in (None, ""):
         userinfo_signed_response_alg = None
@@ -316,7 +319,9 @@ async def update_client(
         raise ValueError("token_endpoint_auth_method is not supported")
     if access_token_signed_response_alg is not _UNSET:
         _validate_signing_algorithm(
-            access_token_signed_response_alg, "access_token_signed_response_alg"
+            access_token_signed_response_alg,
+            "access_token_signed_response_alg",
+            ACCESS_TOKEN_SIGNING_ALGORITHMS,
         )
     if userinfo_signed_response_alg is not _UNSET:
         if userinfo_signed_response_alg in (None, ""):
@@ -355,8 +360,10 @@ async def update_client(
     return updated
 
 
-def _validate_signing_algorithm(value: str, field: str) -> None:
-    """Reject response algorithms this RSA signing key cannot use."""
-    if value not in CLIENT_SIGNING_ALGORITHMS:
-        supported = ", ".join(CLIENT_SIGNING_ALGORITHMS)
+def _validate_signing_algorithm(
+    value: str, field: str, supported_algorithms: tuple[str, ...] = CLIENT_SIGNING_ALGORITHMS
+) -> None:
+    """Reject response algorithms this response type cannot use."""
+    if value not in supported_algorithms:
+        supported = ", ".join(supported_algorithms)
         raise ValueError(f"{field} must be one of: {supported}")
