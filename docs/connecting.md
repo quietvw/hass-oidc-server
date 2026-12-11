@@ -80,7 +80,9 @@ Applications such as Grafana can let people sign in with Home Assistant through 
 | PKCE | On, with the S256 method. It is required unless you turn off [Require PKCE](configuration.md#require-pkce) |
 | Client authentication | Either: in the `Authorization` header (basic) or in the request body (post) |
 
-The application learns who signed in from the ID token or from the user info endpoint: the person's Home Assistant user ID as `sub`, their name and username, their groups (`owner`, `admin`, `user` or `read-only`) and, only when their username or name in Home Assistant is an email address, that address. [Scopes and claims](reference.md#scopes-and-claims) has the details.
+The application learns who signed in from the ID token or from the user info endpoint: the person's Home Assistant user ID as `sub`, their name and username, their groups (`owner`, `admin`, `user` or `read-only`) and, when they have one, their verified email address. [Scopes and claims](reference.md#scopes-and-claims) has the details.
+
+Some applications, including Allseerr's OIDC login, require a verified email address to match or create an account. Set and verify an address in the integration's **Email address** panel before signing in; an email-like Home Assistant username or name is not enough. See [configuration](configuration.md) for details.
 
 Every Home Assistant user can sign in to every client. To limit an application to some people, or give them different roles, use the `groups` claim in the application, as the Grafana example below does for roles.
 
@@ -109,7 +111,7 @@ role_attribute_path = contains(groups[*], 'admin') && 'Admin' || 'Viewer'
 
 The same settings can be made in Grafana under Administration > Authentication > Generic OAuth. `role_attribute_path` gives Home Assistant administrators Grafana's Admin role and everyone else Viewer.
 
-Grafana's documentation says it needs an email address to sign someone in, and this provider only sends one when the person's username or name in Home Assistant is an email address. So this example works for the people whose Home Assistant username or name is their email address.
+Grafana's documentation says it needs an email address to sign someone in. This provider only sends an email address when the person has set and verified one in the **Email address** panel, or an administrator has set one for them. The same applies to other applications that require a verified address, such as Allseerr.
 
 ## Clients that register themselves
 
