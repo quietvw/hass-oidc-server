@@ -2249,9 +2249,7 @@ class OIDCTokenView(HomeAssistantView):
                 payload["groups"] = _resolve_user_groups(user)
 
         if access_token_alg == "none":
-            return jwt.encode(
-                payload, key="", algorithm="none", headers={"typ": ACCESS_TOKEN_TYPE}
-            )
+            return jwt.encode(payload, key="", algorithm="none", headers={"typ": ACCESS_TOKEN_TYPE})
 
         private_key = hass.data[DOMAIN]["jwt_private_key"]
         kid = hass.data[DOMAIN]["jwt_kid"]
