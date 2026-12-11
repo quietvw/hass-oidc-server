@@ -28,6 +28,10 @@ TOKEN_USE_ID = "id"
 # JOSE typ header of JWT access tokens (RFC 9068)
 ACCESS_TOKEN_TYPE = "at+jwt"
 
+# RSA algorithms supported for client-specific signed responses
+CLIENT_SIGNING_ALGORITHMS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512")
+DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG = "RS256"
+
 # OIDC scopes
 SCOPE_OPENID = "openid"
 SCOPE_PROFILE = "profile"

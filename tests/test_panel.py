@@ -140,6 +140,9 @@ def test_client_form_offers_logout_uris_and_public_authentication():
     assert 'id="oidc-logout-uris"' in rendered
     assert 'value="none"' in rendered
     assert "Public client (no secret, PKCE required)" in rendered
+    assert 'id="oidc-access-token-alg"' in rendered
+    assert 'id="oidc-userinfo-alg"' in rendered
+    assert "JSON (unsigned)" in rendered
 
 
 @needs_node
@@ -154,12 +157,16 @@ def test_client_edit_form_shows_the_current_token_authentication_method():
         client_name: 'Grafana',
         redirect_uris: ['https://grafana.example.com/callback'],
         token_endpoint_auth_method: 'client_secret_post',
+        access_token_signed_response_alg: 'PS256',
+        userinfo_signed_response_alg: 'RS384',
       });
       return html;
     """)
 
     assert 'id="oidc-auth-method"' in rendered
     assert 'value="client_secret_post" selected' in rendered
+    assert 'value="PS256" selected' in rendered
+    assert 'value="RS384" selected' in rendered
 
 
 @needs_node
@@ -172,6 +179,8 @@ def test_client_edit_sends_the_selected_token_authentication_method():
         '#oidc-logout-uris': { value: '' },
         '#oidc-auth-method': { value: 'none' },
         '#oidc-consent': { checked: false },
+        '#oidc-access-token-alg': { value: 'PS256' },
+        '#oidc-userinfo-alg': { value: 'RS384' },
       };
       let request;
       panel.querySelector = (selector) => fields[selector] || null;
@@ -184,6 +193,8 @@ def test_client_edit_sends_the_selected_token_authentication_method():
 
     assert result["url"] == "/api/oidc_provider/clients?client_id=grafana"
     assert result["body"]["token_endpoint_auth_method"] == "none"
+    assert result["body"]["access_token_signed_response_alg"] == "PS256"
+    assert result["body"]["userinfo_signed_response_alg"] == "RS384"
 
 
 @needs_node

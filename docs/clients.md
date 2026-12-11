@@ -16,7 +16,7 @@ The tab lists every client:
 - **Registered by itself (dynamic registration)**, the ones that came through `/oidc/register`.
 - **Identified by a metadata document**, such as Claude. These are not stored, so one is listed only while it holds a session, with the host that serves its document.
 
-Each shows its client ID and number of active sessions. A stored client also shows its sign-in and post-logout redirect URIs, its token endpoint authentication method and whether the consent screen is "Shown on every sign-in" or "Skipped".
+Each shows its client ID and number of active sessions. A stored client also shows its sign-in and post-logout redirect URIs, token endpoint authentication method, access-token and UserInfo signing algorithms, and whether the consent screen is "Shown on every sign-in" or "Skipped".
 
 ### Registering a client
 
@@ -26,7 +26,9 @@ Each shows its client ID and number of active sessions. A stored client also sho
 4. Optionally enter **Post-logout redirect URIs**, one per line. Only these addresses may receive people after the application signs them out through `/oidc/logout`.
 5. Choose **Token endpoint authentication**. Confidential clients use a client secret with HTTP Basic (the default) or in the POST body. A public client has no secret and must use PKCE.
 6. Leave **Require consent** off to skip the consent screen for this client, or turn it on to have people approve each sign-in. A client you register is trusted, so it is off by default.
-7. Select **Register**.
+7. Choose the **Access token signed response algorithm**. The default is `RS256`.
+8. Choose a **UserInfo signed response algorithm**, or leave it at **JSON (unsigned)** to keep the current JSON response.
+9. Select **Register**.
 
 The page shows the **Client ID** and, for confidential clients, the **Client secret**, each with a **Copy** button. Copy the secret now: only a hash of it is stored, so it cannot be shown again. A client ID is a random string of 43 letters, digits, `-` and `_`.
 
@@ -42,7 +44,9 @@ The provider advertises `/oidc/logout` as its `end_session_endpoint`. An applica
 
 ### Editing a client
 
-**Edit** changes a stored client's sign-in and post-logout redirect URIs and whether it requires consent. Its name, secret and token authentication method stay as they are; to change the authentication method, register a new client and revoke the old one.
+**Edit** changes a stored client's sign-in and post-logout redirect URIs, signing algorithms and whether it requires consent. Its name, secret and token authentication method stay as they are; to change the authentication method, register a new client and revoke the old one.
+
+The access-token algorithm applies to newly issued access tokens, including tokens issued after refresh. Supported RSA algorithms are `RS256`, `RS384`, `RS512`, `PS256`, `PS384` and `PS512`. UserInfo can remain a JSON response or be returned as a signed JWT using one of those algorithms. Changing either setting does not invalidate tokens already issued.
 
 ### Revoking a client
 
@@ -56,8 +60,8 @@ The same operations are available as actions, under Developer tools > Actions, i
 
 | Action | Name | Fields | What it does |
 |---|---|---|---|
-| `oidc_provider.register_client` | Register OIDC Client | `client_name`, `redirect_uris`, `post_logout_redirect_uris`, `token_endpoint_auth_method`, `consent_required` | Registers a client and returns its ID and, for confidential clients, secret |
-| `oidc_provider.update_client` | Update OIDC Client | `client_id`, `redirect_uris`, `post_logout_redirect_uris`, `consent_required` | Replaces a client's redirect URIs and, when given, its logout URIs and consent setting |
+| `oidc_provider.register_client` | Register OIDC Client | `client_name`, `redirect_uris`, `post_logout_redirect_uris`, `token_endpoint_auth_method`, `consent_required`, `access_token_signed_response_alg`, `userinfo_signed_response_alg` | Registers a client and returns its ID and, for confidential clients, secret |
+| `oidc_provider.update_client` | Update OIDC Client | `client_id`, `redirect_uris`, `post_logout_redirect_uris`, `consent_required`, `access_token_signed_response_alg`, `userinfo_signed_response_alg` | Replaces a client's redirect URIs and, when given, its logout URIs, consent setting and signing algorithms |
 | `oidc_provider.revoke_client` | Revoke OIDC Client | `client_id` | Removes a client and ends every session it holds |
 | `oidc_provider.list_clients` | List OIDC Clients | none | Lists every client with its redirect URIs and active sessions |
 | `oidc_provider.rotate_signing_key` | Rotate Signing Key | `keep_previous_key` | Replaces the key that signs tokens, see [Rotating the signing key](security.md#rotating-the-signing-key) |
@@ -100,9 +104,11 @@ data:
   client_id: "q3Vb0yCq5xN8pR2tLmW7ZkA1sD4fG6hJ9uE0oI3yT5w"
   redirect_uris: "https://grafana.example.com/login/generic_oauth,http://localhost:3000/login/generic_oauth"
   consent_required: false
+  access_token_signed_response_alg: RS256
+  userinfo_signed_response_alg: PS256
 ```
 
-The redirect URIs replace the client's list. Leave `consent_required` out to keep the current setting. The result, or why the update failed, is posted in a notification. Clients registered before version 1.6.0 have no consent setting and show the consent screen until you set it to false.
+The redirect URIs replace the client's list. Leave `consent_required`, `access_token_signed_response_alg` or `userinfo_signed_response_alg` out to keep its current setting. Set `userinfo_signed_response_alg` to `none` to return UserInfo as JSON. The result, or why the update failed, is posted in a notification. Clients registered before version 1.6.0 have no consent setting and show the consent screen until you set it to false.
 
 Leave `post_logout_redirect_uris` out to keep the current list, or provide a comma-separated list (empty to clear it).
 

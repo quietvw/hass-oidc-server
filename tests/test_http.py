@@ -459,6 +459,7 @@ async def test_oidc_discovery_endpoint():
     # Verify supported features
     assert "code" in data["response_types_supported"]
     assert "S256" in data["code_challenge_methods_supported"]
+    assert "PS256" in data["userinfo_signing_alg_values_supported"]
     assert "openid" in data["scopes_supported"]
     assert "client_secret_post" in data["token_endpoint_auth_methods_supported"]
     assert "client_secret_basic" in data["token_endpoint_auth_methods_supported"]
@@ -634,7 +635,9 @@ async def test_oidc_jwks_endpoint():
     key = data["keys"][0]
     assert key["kty"] == "RSA"
     assert key["use"] == "sig"
-    assert key["alg"] == "RS256"
+    # One RSA key signs responses with several supported algorithms, so its
+    # JWK must not restrict consumers to a single algorithm.
+    assert "alg" not in key
     assert key["kid"] == "test-kid-1"
     assert "n" in key  # modulus
     assert "e" in key  # exponent
@@ -1164,6 +1167,8 @@ async def test_oidc_register_view_success():
         return_value={
             "client_name": "Test Client",
             "redirect_uris": ["https://example.com/callback"],
+            "access_token_signed_response_alg": "PS256",
+            "userinfo_signed_response_alg": "RS384",
         }
     )
 
@@ -1176,6 +1181,8 @@ async def test_oidc_register_view_success():
             "client_secret": "test_client_secret",
             "client_name": "Test Client",
             "redirect_uris": ["https://example.com/callback"],
+            "access_token_signed_response_alg": "PS256",
+            "userinfo_signed_response_alg": "RS384",
         }
 
         response = await view.post(request)
@@ -1190,9 +1197,13 @@ async def test_oidc_register_view_success():
     assert response.status == 201
     # A dynamically registered client always goes through the consent screen
     assert mock_create.call_args.kwargs["consent_required"] is True
+    assert mock_create.call_args.kwargs["access_token_signed_response_alg"] == "PS256"
+    assert mock_create.call_args.kwargs["userinfo_signed_response_alg"] == "RS384"
     assert data["client_id"] == "test_client_id"
     assert data["client_secret"] == "test_client_secret"
     assert data["client_name"] == "Test Client"
+    assert data["access_token_signed_response_alg"] == "PS256"
+    assert data["userinfo_signed_response_alg"] == "RS384"
 
 
 @pytest.mark.asyncio
@@ -5340,6 +5351,60 @@ async def test_userinfo_reports_unexpected_errors():
 
     assert response.status == 500
     assert json.loads(response.body)["error"] == "internal_error"
+
+
+@pytest.mark.asyncio
+async def test_per_client_signed_response_algorithms():
+    from custom_components.oidc_provider.http import OIDCTokenView, OIDCUserInfoView
+
+    user = Mock()
+    user.id = "user123"
+    user.name = "Test User"
+    user.credentials = []
+    hass, private_key = _userinfo_hass(user=user)
+    hass.data[DOMAIN].update(
+        {
+            "jwt_private_key": private_key,
+            "jwt_kid": "test-key",
+            "jwt_verification_keys": {"test-key": private_key.public_key()},
+            "clients": {
+                "test_client": {
+                    "access_token_signed_response_alg": "PS256",
+                    "userinfo_signed_response_alg": "RS384",
+                }
+            },
+        }
+    )
+
+    token = await OIDCTokenView()._generate_access_token(
+        _userinfo_request(hass, ""),
+        hass,
+        "user123",
+        "openid profile",
+        "test_client",
+    )
+    claims = jwt.decode(
+        token,
+        private_key.public_key(),
+        algorithms=["PS256"],
+        audience="test_client",
+        issuer="http://localhost/oidc",
+    )
+    assert claims["userinfo_signed_response_alg"] == "RS384"
+
+    response = await OIDCUserInfoView().get(_userinfo_request(hass, token))
+
+    assert response.status == 200
+    assert response.content_type == "application/jwt"
+    userinfo = jwt.decode(
+        response.text,
+        private_key.public_key(),
+        algorithms=["RS384"],
+        audience="test_client",
+        issuer="http://localhost/oidc",
+    )
+    assert userinfo["sub"] == "user123"
+    assert userinfo["name"] == "Test User"
 
 
 @pytest.mark.asyncio

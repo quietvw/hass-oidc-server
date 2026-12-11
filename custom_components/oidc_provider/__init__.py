@@ -34,6 +34,7 @@ from .const import (
     CONF_EMAIL_SMTP_USERNAME,
     CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
+    DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_EMAIL_SMTP_PORT,
@@ -289,6 +290,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             token_endpoint_auth_method = call.data.get(
                 "token_endpoint_auth_method", "client_secret_basic"
             )
+            access_token_signed_response_alg = call.data.get(
+                "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+            )
+            userinfo_signed_response_alg = call.data.get("userinfo_signed_response_alg")
+            if userinfo_signed_response_alg in ("", "none"):
+                userinfo_signed_response_alg = None
 
             # Check if client with same name already exists
             if client_name_in_use(hass, client_name):
@@ -308,6 +315,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 post_logout_redirect_uris=post_logout_uris,
                 token_endpoint_auth_method=token_endpoint_auth_method,
                 consent_required=consent_required,
+                access_token_signed_response_alg=access_token_signed_response_alg,
+                userinfo_signed_response_alg=userinfo_signed_response_alg,
             )
             client_id = client_info["client_id"]
             client_secret = client_info.get("client_secret")
@@ -326,6 +335,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "post_logout_redirect_uris": post_logout_uris,
                     "token_endpoint_auth_method": token_endpoint_auth_method,
                     "consent_required": consent_required,
+                    "access_token_signed_response_alg": access_token_signed_response_alg,
+                    "userinfo_signed_response_alg": userinfo_signed_response_alg,
                     **({"client_secret": client_secret} if client_secret else {}),
                 }
 
@@ -347,7 +358,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                                 else "This public client has no secret and must use PKCE.\n\n"
                             )
                             + f"**Redirect URIs:** {', '.join(redirect_uris)}\n\n"
-                            + f"**Post-logout redirect URIs:** {', '.join(post_logout_uris)}"
+                            + f"**Post-logout redirect URIs:** {', '.join(post_logout_uris)}\n\n"
+                            + "**Access token signing algorithm:** "
+                            + f"{access_token_signed_response_alg}\n\n"
+                            + "**UserInfo signing algorithm:** "
+                            + (userinfo_signed_response_alg or "JSON (unsigned)")
                         ),
                         "notification_id": f"oidc_client_{client_id}",
                     },
@@ -392,6 +407,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             post_logout_input = call.data["post_logout_redirect_uris"]
             post_logout_uris = [uri.strip() for uri in post_logout_input.split(",") if uri.strip()]
         consent_required = call.data.get("consent_required")
+        settings = {
+            key: call.data[key]
+            for key in (
+                "access_token_signed_response_alg",
+                "userinfo_signed_response_alg",
+            )
+            if key in call.data
+        }
+        if settings.get("userinfo_signed_response_alg") in ("", "none"):
+            settings["userinfo_signed_response_alg"] = None
 
         async def fail(error_msg: str) -> None:
             _LOGGER.error(error_msg)
@@ -411,13 +436,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         try:
             client = await update_client(
-                hass, client_id, redirect_uris, consent_required, post_logout_uris
+                hass, client_id, redirect_uris, consent_required, post_logout_uris, **settings
             )
         except ValueError as e:
             await fail(str(e))
             return
 
         consent_label = "yes" if client.get("consent_required", True) else "no"
+        access_token_alg = client.get(
+            "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+        )
+        userinfo_alg = client.get("userinfo_signed_response_alg") or "JSON (unsigned)"
 
         client_name = client["client_name"]
 
@@ -432,6 +461,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     f"**New Redirect URIs:** {', '.join(redirect_uris)}\n\n"
                     f"**Post-logout redirect URIs:** "
                     f"{', '.join(client.get('post_logout_redirect_uris', []))}\n\n"
+                    f"**Access token signing algorithm:** "
+                    f"{access_token_alg}\n\n"
+                    f"**UserInfo signing algorithm:** "
+                    f"{userinfo_alg}\n\n"
                     f"**Consent required:** {consent_label}"
                 ),
                 "notification_id": f"oidc_update_{client_id}",
@@ -462,6 +495,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "token_endpoint_auth_method", "client_secret_basic"
                 ),
                 "consent_required": bool(client_data.get("consent_required", True)),
+                "access_token_signed_response_alg": client_data.get(
+                    "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+                ),
+                "userinfo_signed_response_alg": client_data.get("userinfo_signed_response_alg"),
                 "active_sessions": sessions.get(client_id, {}).get("active_sessions", 0),
             }
             for client_id, client_data in clients.items()
@@ -495,6 +532,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             auth_method = _markdown_text(
                 client_data.get("token_endpoint_auth_method", "client_secret_basic")
             )
+            access_token_alg = _markdown_text(
+                client_data.get(
+                    "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+                )
+            )
+            userinfo_alg = _markdown_text(
+                client_data.get("userinfo_signed_response_alg") or "JSON (unsigned)"
+            )
             message_parts.append(
                 f"\n**{_markdown_text(client_data['client_name'])}**\n"
                 f"- Client ID: {_markdown_text(client_id)}\n"
@@ -502,6 +547,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 f"- Post-logout redirect URIs: "
                 f"{_markdown_text(', '.join(client_data.get('post_logout_redirect_uris', [])))}\n"
                 f"- Token endpoint authentication: {auth_method}\n"
+                f"- Access token signing algorithm: {access_token_alg}\n"
+                f"- UserInfo signing algorithm: {userinfo_alg}\n"
                 f"- Consent required: {consent_label}\n"
                 f"- Active sessions: {active}\n"
                 f"- ⚠️ Client Secret: Hidden (cannot be retrieved)\n"

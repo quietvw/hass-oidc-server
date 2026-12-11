@@ -9,7 +9,7 @@ import jwt
 from aiohttp import web
 from homeassistant.core import HomeAssistant
 
-from .const import ACCESS_TOKEN_TYPE, TOKEN_USE_ACCESS
+from .const import ACCESS_TOKEN_TYPE, CLIENT_SIGNING_ALGORITHMS, TOKEN_USE_ACCESS
 
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "oidc_provider"
@@ -186,7 +186,11 @@ def decode_access_token(
     Raises:
         jwt.InvalidTokenError: The token fails one of those checks.
     """
-    kid = jwt.get_unverified_header(token).get("kid")
+    header = jwt.get_unverified_header(token)
+    kid = header.get("kid")
+    algorithm = header.get("alg")
+    if algorithm not in CLIENT_SIGNING_ALGORITHMS:
+        raise jwt.InvalidTokenError("Unsupported access token signing algorithm")
     if kid is None:
         public_key = domain_data["jwt_public_key"]
     else:
@@ -197,7 +201,7 @@ def decode_access_token(
     decoded = jwt.decode_complete(
         token,
         public_key,
-        algorithms=["RS256"],
+        algorithms=[algorithm],
         issuer=expected_issuer,
         options={"verify_aud": False},
     )

@@ -2183,6 +2183,10 @@ class OidcLoginPanel extends HTMLElement {
             ${(client.post_logout_redirect_uris || []).map((uri) => `<dd><bdi>${escapeHtml(uri)}</bdi></dd>`).join('') || '<dd>None</dd>'}
             <dt>Token endpoint authentication</dt>
             <dd>${escapeHtml(client.token_endpoint_auth_method || 'client_secret_basic')}</dd>
+            <dt>Access token signing algorithm</dt>
+            <dd>${escapeHtml(client.access_token_signed_response_alg || 'RS256')}</dd>
+            <dt>UserInfo signing algorithm</dt>
+            <dd>${escapeHtml(client.userinfo_signed_response_alg || 'JSON (unsigned)')}</dd>
             <dt>Consent screen</dt>
             <dd>${client.consent_required ? 'Shown on every sign-in' : 'Skipped'}</dd>
           `
@@ -2237,9 +2241,11 @@ class OidcLoginPanel extends HTMLElement {
       post_logout_redirect_uris: (client?.post_logout_redirect_uris || []).join('\n'),
       token_endpoint_auth_method: client?.token_endpoint_auth_method || 'client_secret_basic',
       consent_required: client?.consent_required || false,
+      access_token_signed_response_alg: client?.access_token_signed_response_alg || 'RS256',
+      userinfo_signed_response_alg: client?.userinfo_signed_response_alg || '',
     };
     const name = client
-      ? `<p>Change where <b><bdi>${escapeHtml(client.client_name)}</bdi></b> may send users after sign-in, how it authenticates at the token endpoint, and whether users are asked first.</p>`
+      ? `<p>Change where <b><bdi>${escapeHtml(client.client_name)}</bdi></b> may send users after sign-in, its response signing algorithms, how it authenticates at the token endpoint, and whether users are asked first.</p>`
       : `
         <label class="oidc-field">
           <span>Name</span>
@@ -2270,6 +2276,19 @@ class OidcLoginPanel extends HTMLElement {
             <option value="none" ${current.token_endpoint_auth_method === 'none' ? 'selected' : ''}>Public client (no secret, PKCE required)</option>
           </select>
         </label>
+        <label class="oidc-field">
+          <span>Access token signed response algorithm</span>
+          <select id="oidc-access-token-alg">
+            ${['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'].map((alg) => `<option value="${alg}" ${current.access_token_signed_response_alg === alg ? 'selected' : ''}>${alg}</option>`).join('')}
+          </select>
+        </label>
+        <label class="oidc-field">
+          <span>UserInfo signed response algorithm</span>
+          <select id="oidc-userinfo-alg">
+            <option value="" ${!current.userinfo_signed_response_alg ? 'selected' : ''}>JSON (unsigned)</option>
+            ${['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'].map((alg) => `<option value="${alg}" ${current.userinfo_signed_response_alg === alg ? 'selected' : ''}>${alg}</option>`).join('')}
+          </select>
+        </label>
         <label class="oidc-check">
           <input type="checkbox" id="oidc-consent" ${current.consent_required ? 'checked' : ''}>
           <span>Require consent: ask the user to approve each sign-in on a consent screen.</span>
@@ -2296,11 +2315,15 @@ class OidcLoginPanel extends HTMLElement {
       post_logout_redirect_uris: this.querySelector('#oidc-logout-uris').value,
       token_endpoint_auth_method: this.querySelector('#oidc-auth-method')?.value || 'client_secret_basic',
       consent_required: this.querySelector('#oidc-consent').checked,
+      access_token_signed_response_alg: this.querySelector('#oidc-access-token-alg').value,
+      userinfo_signed_response_alg: this.querySelector('#oidc-userinfo-alg').value,
     };
     const body = {
       redirect_uris: values.redirect_uris.split('\n').map((uri) => uri.trim()).filter(Boolean),
       post_logout_redirect_uris: values.post_logout_redirect_uris.split('\n').map((uri) => uri.trim()).filter(Boolean),
       consent_required: values.consent_required,
+      access_token_signed_response_alg: values.access_token_signed_response_alg,
+      userinfo_signed_response_alg: values.userinfo_signed_response_alg,
     };
     body.token_endpoint_auth_method = values.token_endpoint_auth_method;
     if (!this._startRequest()) {
