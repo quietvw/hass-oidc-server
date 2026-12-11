@@ -2279,7 +2279,7 @@ class OidcLoginPanel extends HTMLElement {
         <label class="oidc-field">
           <span>Access token signed response algorithm</span>
           <select id="oidc-access-token-alg">
-            ${['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'].map((alg) => `<option value="${alg}" ${current.access_token_signed_response_alg === alg ? 'selected' : ''}>${alg}</option>`).join('')}
+            ${['none', 'RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'].map((alg) => `<option value="${alg}" ${current.access_token_signed_response_alg === alg ? 'selected' : ''}>${alg}</option>`).join('')}
           </select>
         </label>
         <label class="oidc-field">

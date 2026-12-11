@@ -35,6 +35,7 @@ from .client_manager import (
 )
 from .const import (
     ACCESS_TOKEN_EXPIRY,
+    ACCESS_TOKEN_SIGNING_ALGORITHMS,
     ACCESS_TOKEN_TYPE,
     AUTHORIZATION_CODE_EXPIRY,
     CLIENT_KIND_DYNAMIC,
@@ -2232,7 +2233,7 @@ class OIDCTokenView(HomeAssistantView):
         access_token_alg = client.get(
             "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
         )
-        if access_token_alg not in CLIENT_SIGNING_ALGORITHMS:
+        if access_token_alg not in ACCESS_TOKEN_SIGNING_ALGORITHMS:
             raise jwt.InvalidAlgorithmError("Unsupported access token signing algorithm")
         userinfo_alg = client.get("userinfo_signed_response_alg")
         if userinfo_alg:
@@ -2246,6 +2247,11 @@ class OIDCTokenView(HomeAssistantView):
             user = await hass.auth.async_get_user(user_id)
             if user:
                 payload["groups"] = _resolve_user_groups(user)
+
+        if access_token_alg == "none":
+            return jwt.encode(
+                payload, key="", algorithm="none", headers={"typ": ACCESS_TOKEN_TYPE}
+            )
 
         private_key = hass.data[DOMAIN]["jwt_private_key"]
         kid = hass.data[DOMAIN]["jwt_kid"]
@@ -2597,7 +2603,7 @@ class OIDCRegisterView(HomeAssistantView):
             "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
         )
         userinfo_signed_response_alg = data.get("userinfo_signed_response_alg")
-        if access_token_signed_response_alg not in CLIENT_SIGNING_ALGORITHMS or (
+        if access_token_signed_response_alg not in ACCESS_TOKEN_SIGNING_ALGORITHMS or (
             userinfo_signed_response_alg is not None
             and userinfo_signed_response_alg not in CLIENT_SIGNING_ALGORITHMS
         ):

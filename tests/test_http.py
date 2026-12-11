@@ -1167,7 +1167,7 @@ async def test_oidc_register_view_success():
         return_value={
             "client_name": "Test Client",
             "redirect_uris": ["https://example.com/callback"],
-            "access_token_signed_response_alg": "PS256",
+            "access_token_signed_response_alg": "none",
             "userinfo_signed_response_alg": "RS384",
         }
     )
@@ -1181,7 +1181,7 @@ async def test_oidc_register_view_success():
             "client_secret": "test_client_secret",
             "client_name": "Test Client",
             "redirect_uris": ["https://example.com/callback"],
-            "access_token_signed_response_alg": "PS256",
+            "access_token_signed_response_alg": "none",
             "userinfo_signed_response_alg": "RS384",
         }
 
@@ -1197,12 +1197,12 @@ async def test_oidc_register_view_success():
     assert response.status == 201
     # A dynamically registered client always goes through the consent screen
     assert mock_create.call_args.kwargs["consent_required"] is True
-    assert mock_create.call_args.kwargs["access_token_signed_response_alg"] == "PS256"
+    assert mock_create.call_args.kwargs["access_token_signed_response_alg"] == "none"
     assert mock_create.call_args.kwargs["userinfo_signed_response_alg"] == "RS384"
     assert data["client_id"] == "test_client_id"
     assert data["client_secret"] == "test_client_secret"
     assert data["client_name"] == "Test Client"
-    assert data["access_token_signed_response_alg"] == "PS256"
+    assert data["access_token_signed_response_alg"] == "none"
     assert data["userinfo_signed_response_alg"] == "RS384"
 
 
@@ -5405,6 +5405,33 @@ async def test_per_client_signed_response_algorithms():
     )
     assert userinfo["sub"] == "user123"
     assert userinfo["name"] == "Test User"
+
+
+@pytest.mark.asyncio
+async def test_unsigned_access_tokens_are_not_accepted_by_resource_validator():
+    from custom_components.oidc_provider.http import OIDCTokenView
+    from custom_components.oidc_provider.token_validator import validate_access_token
+
+    hass, private_key = _userinfo_hass()
+    hass.data[DOMAIN].update(
+        {
+            "jwt_private_key": private_key,
+            "jwt_kid": "test-key",
+            "clients": {"test_client": {"access_token_signed_response_alg": "none"}},
+        }
+    )
+
+    token = await OIDCTokenView()._generate_access_token(
+        _userinfo_request(hass, ""),
+        hass,
+        "user123",
+        "openid",
+        "test_client",
+    )
+
+    assert token.endswith(".")
+    assert jwt.get_unverified_header(token) == {"alg": "none", "typ": "at+jwt"}
+    assert validate_access_token(hass, token, "http://localhost") is None
 
 
 @pytest.mark.asyncio

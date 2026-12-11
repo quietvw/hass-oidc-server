@@ -157,7 +157,7 @@ def test_client_edit_form_shows_the_current_token_authentication_method():
         client_name: 'Grafana',
         redirect_uris: ['https://grafana.example.com/callback'],
         token_endpoint_auth_method: 'client_secret_post',
-        access_token_signed_response_alg: 'PS256',
+        access_token_signed_response_alg: 'none',
         userinfo_signed_response_alg: 'RS384',
       });
       return html;
@@ -165,7 +165,7 @@ def test_client_edit_form_shows_the_current_token_authentication_method():
 
     assert 'id="oidc-auth-method"' in rendered
     assert 'value="client_secret_post" selected' in rendered
-    assert 'value="PS256" selected' in rendered
+    assert 'value="none" selected>none</option>' in rendered
     assert 'value="RS384" selected' in rendered
 
 

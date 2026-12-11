@@ -77,6 +77,26 @@ async def test_create_client_with_signed_response_algorithms(mock_hass):
     assert stored["userinfo_signed_response_alg"] == "RS384"
 
 
+async def test_create_and_update_client_with_unsigned_access_tokens(mock_hass):
+    client = await create_client(
+        mock_hass,
+        client_name="Unsigned Client",
+        redirect_uris=["https://example.com/callback"],
+        access_token_signed_response_alg="none",
+    )
+
+    assert client["access_token_signed_response_alg"] == "none"
+
+    updated = await update_client(
+        mock_hass,
+        client["client_id"],
+        ["https://example.com/callback"],
+        access_token_signed_response_alg="none",
+    )
+
+    assert updated["access_token_signed_response_alg"] == "none"
+
+
 @pytest.mark.parametrize(
     ("field", "algorithm"),
     [

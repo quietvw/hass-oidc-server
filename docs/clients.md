@@ -46,7 +46,7 @@ The provider advertises `/oidc/logout` as its `end_session_endpoint`. An applica
 
 **Edit** changes a stored client's sign-in and post-logout redirect URIs, signing algorithms and whether it requires consent. Its name, secret and token authentication method stay as they are; to change the authentication method, register a new client and revoke the old one.
 
-The access-token algorithm applies to newly issued access tokens, including tokens issued after refresh. Supported RSA algorithms are `RS256`, `RS384`, `RS512`, `PS256`, `PS384` and `PS512`. UserInfo can remain a JSON response or be returned as a signed JWT using one of those algorithms. Changing either setting does not invalidate tokens already issued.
+The access-token algorithm applies to newly issued access tokens, including tokens issued after refresh. Supported algorithms are `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512` and `none`. Choose `none` only when the client can safely accept an unsigned JWT; the provider's resource-token validator refuses unsigned tokens. UserInfo can remain a JSON response or be returned as a signed JWT using one of the RSA algorithms. Changing either setting does not invalidate tokens already issued.
 
 ### Revoking a client
 
