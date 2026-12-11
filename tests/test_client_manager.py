@@ -8,6 +8,7 @@ from custom_components.oidc_provider.client_manager import (
     count_unused_dynamic_clients,
     create_client,
     prune_dynamic_clients,
+    update_client,
 )
 from custom_components.oidc_provider.const import DOMAIN, DYNAMIC_CLIENT_RETENTION
 
@@ -37,6 +38,8 @@ async def test_create_client_with_defaults(mock_hass):
     assert result["grant_types"] == ["authorization_code", "refresh_token"]
     assert result["response_types"] == ["code"]
     assert result["token_endpoint_auth_method"] == "client_secret_basic"
+    assert result["access_token_signed_response_alg"] == "RS256"
+    assert result["userinfo_signed_response_alg"] is None
 
     # Verify client_id and client_secret are generated
     assert "client_id" in result
@@ -55,7 +58,61 @@ async def test_create_client_with_defaults(mock_hass):
     assert "client_secret" not in stored_client  # Plain text not stored
     # Operator-registered clients are first-party and skip the consent screen
     assert stored_client["consent_required"] is False
+    assert stored_client["access_token_signed_response_alg"] == "RS256"
+    assert stored_client["userinfo_signed_response_alg"] is None
     assert result["consent_required"] is False
+
+
+async def test_create_client_with_signed_response_algorithms(mock_hass):
+    result = await create_client(
+        mock_hass,
+        client_name="Signed Client",
+        redirect_uris=["https://example.com/callback"],
+        access_token_signed_response_alg="PS256",
+        userinfo_signed_response_alg="RS384",
+    )
+
+    stored = mock_hass.data[DOMAIN]["clients"][result["client_id"]]
+    assert stored["access_token_signed_response_alg"] == "PS256"
+    assert stored["userinfo_signed_response_alg"] == "RS384"
+
+
+@pytest.mark.parametrize(
+    ("field", "algorithm"),
+    [
+        ("access_token_signed_response_alg", "HS256"),
+        ("userinfo_signed_response_alg", "none"),
+        ("userinfo_signed_response_alg", []),
+    ],
+)
+async def test_create_client_rejects_unsupported_response_algorithms(mock_hass, field, algorithm):
+    with pytest.raises(ValueError, match=field):
+        await create_client(
+            mock_hass,
+            client_name="Unsupported",
+            redirect_uris=["https://example.com/callback"],
+            **{field: algorithm},
+        )
+
+
+async def test_update_client_changes_response_algorithms_and_can_clear_userinfo(mock_hass):
+    client = await create_client(
+        mock_hass,
+        client_name="Signed Client",
+        redirect_uris=["https://example.com/callback"],
+        userinfo_signed_response_alg="PS256",
+    )
+
+    updated = await update_client(
+        mock_hass,
+        client["client_id"],
+        ["https://example.com/callback"],
+        access_token_signed_response_alg="RS512",
+        userinfo_signed_response_alg="",
+    )
+
+    assert updated["access_token_signed_response_alg"] == "RS512"
+    assert updated["userinfo_signed_response_alg"] is None
 
 
 async def test_create_client_with_consent_required(mock_hass):

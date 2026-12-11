@@ -9,7 +9,12 @@ from urllib.parse import urlparse
 
 from homeassistant.core import HomeAssistant
 
-from .const import DYNAMIC_CLIENT_RETENTION, REGISTRATION_DYNAMIC
+from .const import (
+    CLIENT_SIGNING_ALGORITHMS,
+    DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG,
+    DYNAMIC_CLIENT_RETENTION,
+    REGISTRATION_DYNAMIC,
+)
 from .security import hash_client_secret
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,6 +27,7 @@ MAX_CLIENT_NAME_LENGTH = 100
 # Joins emoji such as 👨‍💻 into one character. It is a formatting character but
 # can neither reorder text nor break a line.
 _ZERO_WIDTH_JOINER = "\u200d"
+_UNSET = object()
 
 
 def _is_disallowed_name_character(char: str) -> bool:
@@ -162,6 +168,8 @@ async def create_client(
     token_endpoint_auth_method: str = "client_secret_basic",
     consent_required: bool = False,
     dynamic: bool = False,
+    access_token_signed_response_alg: str = DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG,
+    userinfo_signed_response_alg: str | None = None,
 ) -> dict[str, Any]:
     """
     Create and register a new OAuth client.
@@ -205,6 +213,13 @@ async def create_client(
         "none",
     ):
         raise ValueError("token_endpoint_auth_method is not supported")
+    _validate_signing_algorithm(
+        access_token_signed_response_alg, "access_token_signed_response_alg"
+    )
+    if userinfo_signed_response_alg in (None, ""):
+        userinfo_signed_response_alg = None
+    else:
+        _validate_signing_algorithm(userinfo_signed_response_alg, "userinfo_signed_response_alg")
 
     # Generate client credentials. A public client (token_endpoint_auth_method
     # none) gets no secret; it proves its grants with PKCE.
@@ -225,6 +240,8 @@ async def create_client(
         "response_types": response_types,
         "token_endpoint_auth_method": token_endpoint_auth_method,
         "consent_required": consent_required,
+        "access_token_signed_response_alg": access_token_signed_response_alg,
+        "userinfo_signed_response_alg": userinfo_signed_response_alg,
         "created_at": time.time(),
     }
     if client_secret is not None:
@@ -250,6 +267,8 @@ async def create_client(
         "response_types": response_types,
         "token_endpoint_auth_method": token_endpoint_auth_method,
         "consent_required": consent_required,
+        "access_token_signed_response_alg": access_token_signed_response_alg,
+        "userinfo_signed_response_alg": userinfo_signed_response_alg,
     }
     if client_secret is not None:
         client_info["client_secret"] = client_secret
@@ -269,6 +288,8 @@ async def update_client(
     consent_required: bool | None = None,
     post_logout_redirect_uris: list[str] | None = None,
     token_endpoint_auth_method: str | None = None,
+    access_token_signed_response_alg: str | None | object = _UNSET,
+    userinfo_signed_response_alg: str | None | object = _UNSET,
 ) -> dict[str, Any]:
     """Replace a stored client's redirect URIs and any supplied optional settings.
 
@@ -293,6 +314,17 @@ async def update_client(
         "none",
     ):
         raise ValueError("token_endpoint_auth_method is not supported")
+    if access_token_signed_response_alg is not _UNSET:
+        _validate_signing_algorithm(
+            access_token_signed_response_alg, "access_token_signed_response_alg"
+        )
+    if userinfo_signed_response_alg is not _UNSET:
+        if userinfo_signed_response_alg in (None, ""):
+            userinfo_signed_response_alg = None
+        else:
+            _validate_signing_algorithm(
+                userinfo_signed_response_alg, "userinfo_signed_response_alg"
+            )
 
     client_secret = None
     current_auth_method = client.get("token_endpoint_auth_method", "client_secret_basic")
@@ -312,8 +344,19 @@ async def update_client(
         client["post_logout_redirect_uris"] = post_logout_redirect_uris
     if consent_required is not None:
         client["consent_required"] = bool(consent_required)
+    if access_token_signed_response_alg is not _UNSET:
+        client["access_token_signed_response_alg"] = access_token_signed_response_alg
+    if userinfo_signed_response_alg is not _UNSET:
+        client["userinfo_signed_response_alg"] = userinfo_signed_response_alg
     await hass.data[DOMAIN]["store"].async_save({"clients": clients})
     updated = dict(client)
     if client_secret is not None:
         updated["client_secret"] = client_secret
     return updated
+
+
+def _validate_signing_algorithm(value: str, field: str) -> None:
+    """Reject response algorithms this RSA signing key cannot use."""
+    if value not in CLIENT_SIGNING_ALGORITHMS:
+        supported = ", ".join(CLIENT_SIGNING_ALGORITHMS)
+        raise ValueError(f"{field} must be one of: {supported}")

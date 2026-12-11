@@ -40,11 +40,13 @@ from .const import (
     CLIENT_KIND_DYNAMIC,
     CLIENT_KIND_METADATA_DOCUMENT,
     CLIENT_KIND_REGISTERED,
+    CLIENT_SIGNING_ALGORITHMS,
     CODE_CHALLENGE_METHOD_S256,
     CONF_ALLOW_CLIENT_METADATA_DOCUMENTS,
     CONF_ALLOW_DYNAMIC_REGISTRATION,
     CONF_REQUIRE_MFA_FOR_SSO,
     CONF_REQUIRE_PKCE,
+    DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG,
     DEFAULT_ALLOW_CLIENT_METADATA_DOCUMENTS,
     DEFAULT_ALLOW_DYNAMIC_REGISTRATION,
     DEFAULT_REQUIRE_MFA_FOR_SSO,
@@ -608,6 +610,10 @@ def _managed_client(client_id: str, client: dict[str, Any], active_sessions: int
             "token_endpoint_auth_method", "client_secret_basic"
         ),
         "consent_required": bool(client.get("consent_required", True)),
+        "access_token_signed_response_alg": client.get(
+            "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+        ),
+        "userinfo_signed_response_alg": client.get("userinfo_signed_response_alg"),
         "created_at": client.get("created_at"),
         "active_sessions": active_sessions,
     }
@@ -1097,6 +1103,7 @@ class OIDCDiscoveryView(HomeAssistantView):
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
+            "userinfo_signing_alg_values_supported": list(CLIENT_SIGNING_ALGORITHMS),
             "scopes_supported": _scopes_supported(request.app["hass"]),
             **_client_authentication_metadata(request.app["hass"]),
             **_revocation_metadata(request.app["hass"], base_url),
@@ -2221,6 +2228,15 @@ class OIDCTokenView(HomeAssistantView):
             "scope": scope,
             "token_use": TOKEN_USE_ACCESS,
         }
+        client = hass.data[DOMAIN].get("clients", {}).get(client_id, {})
+        access_token_alg = client.get(
+            "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+        )
+        if access_token_alg not in CLIENT_SIGNING_ALGORITHMS:
+            raise jwt.InvalidAlgorithmError("Unsupported access token signing algorithm")
+        userinfo_alg = client.get("userinfo_signed_response_alg")
+        if userinfo_alg:
+            payload["userinfo_signed_response_alg"] = userinfo_alg
         if audience:
             payload["azp"] = client_id
 
@@ -2240,7 +2256,10 @@ class OIDCTokenView(HomeAssistantView):
         )
 
         return jwt.encode(
-            payload, private_pem, algorithm="RS256", headers={"kid": kid, "typ": ACCESS_TOKEN_TYPE}
+            payload,
+            private_pem,
+            algorithm=access_token_alg,
+            headers={"kid": kid, "typ": ACCESS_TOKEN_TYPE},
         )
 
     async def _generate_id_token(
@@ -2376,6 +2395,34 @@ class OIDCUserInfoView(HomeAssistantView):
             if SCOPE_GROUPS in requested_scopes:
                 userinfo["groups"] = _resolve_user_groups(user)
 
+            userinfo_alg = payload.get("userinfo_signed_response_alg")
+            if userinfo_alg:
+                client_id = payload.get("client_id")
+                if (
+                    userinfo_alg not in CLIENT_SIGNING_ALGORITHMS
+                    or not isinstance(client_id, str)
+                    or not client_id
+                ):
+                    return web.json_response({"error": "invalid_token"}, status=401)
+                private_key = hass.data[DOMAIN]["jwt_private_key"]
+                kid = hass.data[DOMAIN]["jwt_kid"]
+                private_pem = private_key.private_bytes(
+                    encoding=serialization.Encoding.PEM,
+                    format=serialization.PrivateFormat.PKCS8,
+                    encryption_algorithm=serialization.NoEncryption(),
+                )
+                response = jwt.encode(
+                    {
+                        **userinfo,
+                        "iss": payload["iss"],
+                        "aud": client_id,
+                    },
+                    private_pem,
+                    algorithm=userinfo_alg,
+                    headers={"kid": kid, "typ": "JWT"},
+                )
+                return web.Response(text=response, content_type="application/jwt")
+
             return web.json_response(userinfo)
         except jwt.ExpiredSignatureError:
             _LOGGER.error("Token expired")
@@ -2416,7 +2463,6 @@ class OIDCJWKSView(HomeAssistantView):
                     "kty": "RSA",
                     "use": "sig",
                     "kid": kid,
-                    "alg": "RS256",
                     "n": int_to_base64url(public_numbers.n),  # Modulus
                     "e": int_to_base64url(public_numbers.e),  # Exponent
                 }
@@ -2547,6 +2593,21 @@ class OIDCRegisterView(HomeAssistantView):
         token_endpoint_auth_method = data.get("token_endpoint_auth_method", "client_secret_basic")
         if token_endpoint_auth_method not in ("none", "client_secret_post", "client_secret_basic"):
             token_endpoint_auth_method = "client_secret_basic"
+        access_token_signed_response_alg = data.get(
+            "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+        )
+        userinfo_signed_response_alg = data.get("userinfo_signed_response_alg")
+        if access_token_signed_response_alg not in CLIENT_SIGNING_ALGORITHMS or (
+            userinfo_signed_response_alg is not None
+            and userinfo_signed_response_alg not in CLIENT_SIGNING_ALGORITHMS
+        ):
+            return web.json_response(
+                {
+                    "error": "invalid_client_metadata",
+                    "error_description": "Unsupported signed response algorithm",
+                },
+                status=400,
+            )
 
         # Validate grant types
         supported_grant_types = ["authorization_code", "refresh_token"]
@@ -2600,6 +2661,8 @@ class OIDCRegisterView(HomeAssistantView):
             # vouched for by the operator and the user decides per login.
             consent_required=True,
             dynamic=True,
+            access_token_signed_response_alg=access_token_signed_response_alg,
+            userinfo_signed_response_alg=userinfo_signed_response_alg,
         )
         return web.json_response(client_info, status=201)
 
@@ -3227,6 +3290,10 @@ class OIDCClientsView(HomeAssistantView):
                 _optional_redirect_uris_from(body, "post_logout_redirect_uris") or []
             )
             consent_required = _optional_bool(body, "consent_required") or False
+            access_token_signed_response_alg = body.get(
+                "access_token_signed_response_alg", DEFAULT_ACCESS_TOKEN_SIGNED_RESPONSE_ALG
+            )
+            userinfo_signed_response_alg = body.get("userinfo_signed_response_alg")
             token_endpoint_auth_method = body.get(
                 "token_endpoint_auth_method", "client_secret_basic"
             )
@@ -3247,6 +3314,8 @@ class OIDCClientsView(HomeAssistantView):
                 post_logout_redirect_uris=post_logout_redirect_uris,
                 token_endpoint_auth_method=token_endpoint_auth_method,
                 consent_required=consent_required,
+                access_token_signed_response_alg=access_token_signed_response_alg,
+                userinfo_signed_response_alg=userinfo_signed_response_alg,
             )
         except ValueError as e:
             return _client_error("invalid_request", str(e))
@@ -3261,6 +3330,8 @@ class OIDCClientsView(HomeAssistantView):
             "post_logout_redirect_uris": client["post_logout_redirect_uris"],
             "token_endpoint_auth_method": client["token_endpoint_auth_method"],
             "consent_required": client["consent_required"],
+            "access_token_signed_response_alg": client["access_token_signed_response_alg"],
+            "userinfo_signed_response_alg": client["userinfo_signed_response_alg"],
         }
         if "client_secret" in client:
             response_body["client_secret"] = client["client_secret"]
@@ -3280,6 +3351,13 @@ class OIDCClientsView(HomeAssistantView):
                 "none",
             ):
                 raise ValueError("token_endpoint_auth_method is not supported")
+            settings: dict[str, Any] = {}
+            for setting in (
+                "access_token_signed_response_alg",
+                "userinfo_signed_response_alg",
+            ):
+                if setting in body:
+                    settings[setting] = body[setting]
             client = await update_client(
                 hass,
                 client_id,
@@ -3287,6 +3365,7 @@ class OIDCClientsView(HomeAssistantView):
                 _optional_bool(body, "consent_required"),
                 _optional_redirect_uris_from(body, "post_logout_redirect_uris"),
                 body.get("token_endpoint_auth_method"),
+                **settings,
             )
         except KeyError:
             return _client_error("not_found", "No such client is registered", 404)

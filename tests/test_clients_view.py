@@ -114,6 +114,8 @@ async def test_list_names_how_each_client_identifies_itself():
         "post_logout_redirect_uris": [],
         "token_endpoint_auth_method": "client_secret_basic",
         "consent_required": False,
+        "access_token_signed_response_alg": "RS256",
+        "userinfo_signed_response_alg": None,
         "created_at": 1700000000.0,
         "active_sessions": 2,
     }
@@ -141,6 +143,8 @@ async def test_register_returns_the_secret_once():
             "redirect_uris": [" https://grafana.example.com/login ", ""],
             "post_logout_redirect_uris": [" https://grafana.example.com/signed-out ", ""],
             "consent_required": True,
+            "access_token_signed_response_alg": "PS256",
+            "userinfo_signed_response_alg": "RS384",
         },
     )
 
@@ -159,6 +163,8 @@ async def test_register_returns_the_secret_once():
         "post_logout_redirect_uris": ["https://grafana.example.com/signed-out"],
         "token_endpoint_auth_method": "client_secret_basic",
         "consent_required": True,
+        "access_token_signed_response_alg": "PS256",
+        "userinfo_signed_response_alg": "RS384",
     }
     assert verify_client_secret(registered["client_secret"], stored["client_secret_hash"])
     assert "registration" not in stored
@@ -262,6 +268,8 @@ async def test_update_changes_redirect_uris_and_consent():
             "redirect_uris": ["https://new.example.com/cb"],
             "post_logout_redirect_uris": ["https://new.example.com/signed-out"],
             "consent_required": True,
+            "access_token_signed_response_alg": "PS256",
+            "userinfo_signed_response_alg": "RS384",
         },
         client_id="abc",
     )
@@ -273,6 +281,8 @@ async def test_update_changes_redirect_uris_and_consent():
     assert updated["redirect_uris"] == ["https://new.example.com/cb"]
     assert updated["post_logout_redirect_uris"] == ["https://new.example.com/signed-out"]
     assert updated["consent_required"] is True
+    assert updated["access_token_signed_response_alg"] == "PS256"
+    assert updated["userinfo_signed_response_alg"] == "RS384"
     assert "client_secret" not in updated
     # Editing a client leaves its sessions alone
     assert updated["active_sessions"] == 1
@@ -353,6 +363,15 @@ async def test_update_keeps_the_consent_setting_when_it_is_left_out():
             {
                 "redirect_uris": ["https://new.example.com/cb"],
                 "token_endpoint_auth_method": "private_key_jwt",
+            },
+            400,
+            "invalid_request",
+        ),
+        (
+            "abc",
+            {
+                "redirect_uris": ["https://new.example.com/cb"],
+                "access_token_signed_response_alg": "HS256",
             },
             400,
             "invalid_request",

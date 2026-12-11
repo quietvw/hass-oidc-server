@@ -1,6 +1,6 @@
 register_client:
   name: Register OIDC Client
-  description: Register an OIDC client application. Confidential clients get a client ID and secret; a public client gets no secret and must use PKCE. Without a response variable, credentials are posted in a notification instead, which every user can read.
+  description: Register an OIDC client application and choose its access-token and UserInfo signing algorithms. Confidential clients get a client ID and secret; a public client gets no secret and must use PKCE. Without a response variable, credentials are posted in a notification instead, which every user can read.
   fields:
     client_name:
       name: Client Name
@@ -41,6 +41,34 @@ register_client:
       default: false
       selector:
         boolean:
+    access_token_signed_response_alg:
+      name: Access token signed response algorithm
+      description: RSA algorithm used to sign access tokens.
+      required: false
+      default: RS256
+      selector:
+        select:
+          options:
+            - RS256
+            - RS384
+            - RS512
+            - PS256
+            - PS384
+            - PS512
+    userinfo_signed_response_alg:
+      name: UserInfo signed response algorithm
+      description: RSA algorithm used to sign UserInfo responses. Choose none or leave unset for JSON.
+      required: false
+      selector:
+        select:
+          options:
+            - none
+            - RS256
+            - RS384
+            - RS512
+            - PS256
+            - PS384
+            - PS512
 
 revoke_client:
   name: Revoke OIDC Client
@@ -56,7 +84,7 @@ revoke_client:
 
 update_client:
   name: Update OIDC Client
-  description: Update sign-in and post-logout redirect URIs and the consent setting for an existing OIDC client. Use "List OIDC Clients" to see all client IDs.
+  description: Update redirect URIs, consent and response signing algorithms for an existing OIDC client. Use "List OIDC Clients" to see all client IDs.
   fields:
     client_id:
       name: Client ID
@@ -85,10 +113,37 @@ update_client:
       example: "https://app.example.com/signed-out"
       selector:
         text:
+    access_token_signed_response_alg:
+      name: Access token signed response algorithm
+      description: RSA algorithm used to sign access tokens. Leave unset to keep the current value.
+      required: false
+      selector:
+        select:
+          options:
+            - RS256
+            - RS384
+            - RS512
+            - PS256
+            - PS384
+            - PS512
+    userinfo_signed_response_alg:
+      name: UserInfo signed response algorithm
+      description: RSA algorithm used to sign UserInfo responses. Choose none for JSON; leave unset to keep the current value.
+      required: false
+      selector:
+        select:
+          options:
+            - none
+            - RS256
+            - RS384
+            - RS512
+            - PS256
+            - PS384
+            - PS512
 
 list_clients:
   name: List OIDC Clients
-  description: Display all OIDC clients with their IDs, redirect URIs, token authentication method and number of active sessions, including clients signed in through a metadata document (client secrets are hidden). Also returns the list as a response.
+  description: Display all OIDC clients with their IDs, redirect URIs, response signing algorithms, token authentication method and number of active sessions, including clients signed in through a metadata document (client secrets are hidden). Also returns the list as a response.
   fields: {}
 
 rotate_signing_key:
